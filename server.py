@@ -122,8 +122,16 @@ def items_payload():
     return {"items": items, **item_catalog()}
 
 
+def list_of_objects(value, what):
+    """A list of JSON objects from a request, or a clear error (instead of a crash on a wrong type)."""
+    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
+        raise ValueError(f"{what}: a list of objects is expected.")
+    return value
+
+
 def save_items(items):
     """Own unique items: rows in uniqueitems.txt (both table sets) and their names."""
+    list_of_objects(items, "items")
     cat = item_catalog()
     codes, props = {b["code"] for b in cat["bases"]}, set(cat["props"])
     clean, keys = [], set()
@@ -207,6 +215,7 @@ def monsters_payload():
 def save_monsters(monsters):
     """Own monsters: a game monster's look with own name, level, life and loot. Like NPCs they keep
     their place in the list (removed ones stay hidden), so class ids do not shift."""
+    list_of_objects(monsters, "monsters")
     old = {m["id"]: m for m in load_monsters()}
     known = set(all_monster_ids())
     clean, used = [], set()
@@ -258,6 +267,7 @@ def save_npcs(npcs):
     """Check and store the NPC list, then write the NPC rows into the project's tables.
     NPCs keep their place in the list: a new NPC's class id and its place in the "Add game
     object" list follow from it, so removed NPCs are kept (hidden) instead of shifting the rest."""
+    list_of_objects(npcs, "npcs")
     old = {n["id"]: n for n in (json.loads(NPC_FILE.read_text(encoding="utf-8")) if NPC_FILE.exists() else [])}
     looks = npc_creator.looks(read_asset)
     clean, used = [], set()
@@ -439,6 +449,9 @@ def map_variants(preset_path):
 def copy_into(targets, entities):
     """Copies of entities (with new ids) at the same places in other maps."""
     import random
+    list_of_objects(entities, "entities")
+    if not isinstance(targets, list) or not all(isinstance(x, str) for x in targets):
+        raise ValueError("targets: a list of map paths is expected.")
     done = []
     for t in targets:
         key = t.replace("\\", "/").lower()
@@ -1259,6 +1272,8 @@ def tc_rows_original():
 
 def loot_save(name, fields, reset=False):
     """Change one treasure class in both table sets of the project (or put it back)."""
+    if not isinstance(fields, dict):
+        raise ValueError("fields: an object is expected.")
     known = {r[0] for r in tc_rows(TC_BANKS[0])[0][1:] if r and r[0]}
     for k in range(1, 11):
         item = str(fields.get(f"Item{k}", "")).strip()
@@ -1313,7 +1328,10 @@ def project_import(raw, name):
         raise ValueError("Project name: letters, digits, space, _ and -, not a Windows device name such as CON")
     if name.lower() in (p.lower() for p in list_projects()["projects"]):  # folder names ignore case
         raise ValueError(f"A project {name} exists already.")
-    z = zipfile.ZipFile(io.BytesIO(raw))
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise ValueError("This is not a project file of the D2R Level Editor.")
     if "d2r-editor-project.json" not in z.namelist():
         raise ValueError("This is not a project file of the D2R Level Editor.")
     dst = PROJECTS / name
@@ -1754,7 +1772,10 @@ class Handler(BaseHTTPRequestHandler):
         """The request's JSON body ({} when there is none)."""
         n = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(n) if n else b""
-        return json.loads(raw) if raw else {}
+        body = json.loads(raw) if raw else {}
+        if not isinstance(body, dict):
+            raise ValueError("The request body must be a JSON object.")  # answered with 400
+        return body
 
     def drain(self):
         """Read and drop the request body (keeps the connection usable)."""
@@ -1812,6 +1833,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(400, {"error": str(e)})
             elif u.path == "/api/export":
                 body = self.body_json()
+                if body.get("info") is not None and not isinstance(body["info"], dict):
+                    return self.send(400, {"error": "info: an object is expected."})
                 if body.get("info"):
                     try:
                         info = write_modinfo(body["info"])
@@ -1819,7 +1842,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send(400, {"error": str(e)})
                     name = info["name"]
                 else:
-                    info, name = None, q.get("name", "D2REditor")
+                    info, name = None, q.get("name", "")  # no silent default: an empty request exports nothing
                 try:
                     check_mod_name(name)
                 except ValueError as e:
@@ -1836,7 +1859,7 @@ class Handler(BaseHTTPRequestHandler):
                     f.unlink(missing_ok=True)
                 else:
                     kit = json.loads(body)
-                    if not isinstance(kit.get("items"), list) or not kit["items"]:
+                    if not isinstance(kit, dict) or not isinstance(kit.get("items"), list) or not kit["items"]:
                         return self.send(400, {"error": "A kit needs at least one object."})
                     KITS.mkdir(parents=True, exist_ok=True)
                     f.write_text(json.dumps(kit, ensure_ascii=False), encoding="utf-8")
@@ -1943,7 +1966,7 @@ class Handler(BaseHTTPRequestHandler):
                 write_links(q["path"], body)
                 self.send(200, {"saved": True})
             elif u.path == "/api/test":
-                name = q.get("name", "D2REditor")
+                name = q.get("name", "")  # no silent default: an empty request starts nothing
                 if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name):
                     return self.send(400, {"error": "Mod name: only letters, digits, _ and -"})
                 r = start_ingame_test(name)
@@ -1960,7 +1983,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     self.drain()
                     return self.send(400, {"error": "bad path"})
-                body = self.rfile.read(int(self.headers["Content-Length"]))
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 json.loads(body)  # must be valid JSON
                 dst = PROJECT / key
                 write_atomic(dst, body)  # a crash while saving never leaves half a map
