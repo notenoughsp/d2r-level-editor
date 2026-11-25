@@ -296,7 +296,7 @@ $("#model-filter").addEventListener("input", () => {
   clearTimeout(modelTimer);
   modelTimer = setTimeout(searchModels, 250);
 });
-function recentModels() { return JSON.parse(localStorage.getItem("recentModels") || "[]"); }
+function recentModels() { return stored("recentModels", []); }
 function rememberModel(m) {
   const list = [m, ...recentModels().filter((x) => x !== m)].slice(0, 30);
   localStorage.setItem("recentModels", JSON.stringify(list));

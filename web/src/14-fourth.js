@@ -145,7 +145,7 @@ $("#preset-list").addEventListener("contextmenu", async (e) => {
 
 // ---------- the last added game object kind is remembered ----------
 function restoreAddObject() {
-  const s = JSON.parse(localStorage.getItem("addObject") || "null");
+  const s = stored("addObject", null);
   if (!s) return fillAddObjectList();
   $("#add-obj-type").value = s.type;
   $("#add-obj-filter").value = s.filter || "";

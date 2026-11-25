@@ -135,7 +135,7 @@ $("#btn-help2").addEventListener("click", showHelp);
 $("#brush").classList.add("hidden");
 
 // ---------- favourite models ----------
-function favModels() { return JSON.parse(localStorage.getItem("favModels") || "[]"); }
+function favModels() { return stored("favModels", []); }
 function updateFavButton() {
   const on = previewPath && favModels().includes(previewPath);
   $("#fav-btn").textContent = on ? "★" : "☆";
@@ -155,14 +155,14 @@ $("#fav-btn").addEventListener("click", () => {
 function viewKey() { return "views:" + presetPath; }
 function storeView(n) {
   if (!presetPath) return;
-  const views = JSON.parse(localStorage.getItem(viewKey()) || "{}");
+  const views = stored(viewKey(), {});
   views[n] = { p: camera.position.toArray(), t: orbit.target.toArray() };
   localStorage.setItem(viewKey(), JSON.stringify(views));
   setStatus(tr("View {0} stored (key {0} goes back to it)").replace(/\{0\}/g, n));
 }
 function recallView(n) {
   if (!presetPath) return;
-  const v = JSON.parse(localStorage.getItem(viewKey()) || "{}")[n];
+  const v = stored(viewKey(), {})[n];
   if (!v) return setStatus(tr("No view {0} yet: Ctrl+{0} stores the current view").replace(/\{0\}/g, n));
   camera.position.fromArray(v.p);
   orbit.target.fromArray(v.t);
@@ -523,7 +523,7 @@ $("#minimap-hit").addEventListener("click", (e) => {
 
 // ---------- groups: named selections per map (Ctrl+G) ----------
 function groupKey() { return "groups:" + (window.projectName || "") + ":" + presetPath; }
-function loadGroups() { return JSON.parse(localStorage.getItem(groupKey()) || "{}"); }
+function loadGroups() { return stored(groupKey(), {}); }
 function renderGroups() {
   const sel = $("#group-select");
   const groups = loadGroups();

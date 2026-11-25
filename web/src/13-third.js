@@ -10,7 +10,7 @@ function gameCopy() {
   setStatus(tr("Game object {0} copied").replace("{0}", ob.name));
 }
 async function gamePaste() {
-  const clip = JSON.parse(localStorage.getItem("d2r-game-clip") || "null");
+  const clip = stored("d2r-game-clip", null);
   if (!clip || !gameObjects?.editable) return false;
   // ids differ between acts: the same name in this act
   const list = clip.type === 1 ? gameObjects.catalog.npc : gameObjects.catalog.obj;
@@ -89,7 +89,7 @@ function makeTabsDraggable() {
 }
 
 // ---------- favourite maps: a star in the maps list keeps them on top ----------
-function favMaps() { return JSON.parse(localStorage.getItem("favMaps") || "[]"); }
+function favMaps() { return stored("favMaps", []); }
 function toggleFavMap(p) {
   const f = favMaps();
   localStorage.setItem("favMaps", JSON.stringify(f.includes(p) ? f.filter((x) => x !== p) : [...f, p]));
@@ -167,7 +167,7 @@ function noteExport(mod) {
   showLastExport();
 }
 function showLastExport() {
-  const l = JSON.parse(localStorage.getItem("lastExport") || "null");
+  const l = stored("lastExport", null);
   $("#btn-export").title = l ? tr("Last export: {0} ({1})").replace("{0}", l.mod).replace("{1}", new Date(l.at).toLocaleString(locale())) : tr("Export the project as a mod");
 }
 showLastExport();

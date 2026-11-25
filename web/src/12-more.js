@@ -4,7 +4,7 @@
 var lockedIds = new Set();
 function lockKey() { return `locked:${window.projectName || ""}:${presetPath}`; }
 function loadLocks() {
-  lockedIds = new Set(JSON.parse(localStorage.getItem(lockKey()) || "[]"));
+  lockedIds = new Set(stored(lockKey(), []));
 }
 function saveLocks() {
   if (lockedIds.size) localStorage.setItem(lockKey(), JSON.stringify([...lockedIds]));

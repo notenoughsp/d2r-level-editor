@@ -25,6 +25,10 @@ const setStatus = (t) => {
   try { fade = options.statusFade; } catch { /* during start-up */ }
   if (fade > 0) statusTimer = setTimeout(() => statusEl.classList.add("old"), fade * 1000);
 };
+// a value kept in the browser; a damaged entry gives the default instead of stopping the editor
+function stored(key, fallback) {
+  try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; }
+}
 const api = (path, params = {}) => `/api/${path}?` + new URLSearchParams(params).toString();
 async function postJSON(path, params, body) {
   let res;

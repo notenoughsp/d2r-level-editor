@@ -24,7 +24,7 @@ function copySelectionTo(key) {
   localStorage.setItem(key, JSON.stringify({ anchor: [anchor.x, anchor.y, anchor.z], items: selection.map((o) => o.userData.entity) }));
 }
 async function pasteInPlace() {
-  const clip = JSON.parse(localStorage.getItem("d2r-clipboard") || "null");
+  const clip = stored("d2r-clipboard", null);
   if (!clip || !doc) return setStatus(tr("The clipboard is empty"));
   await paste(clip, true);
 }

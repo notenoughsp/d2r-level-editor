@@ -6,7 +6,7 @@ const OPTION_DEFAULTS = {
   maxListEntries: 1500, tooltips: true, thumbs: true, effects: true, stamps: true, animations: true, figures: true, figureScale: 1, walkPaths: true, reopen: true, zoomToCursor: true,
   hoverBox: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
 };
-let options = { ...OPTION_DEFAULTS, ...JSON.parse(localStorage.getItem("options") || "{}") };
+let options = { ...OPTION_DEFAULTS, ...stored("options", {}) };
 if (!options.v2) { options.damping = false; options.v2 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smoothing off since 0.5.1
 if (!options.v3) { if (options.labelScale === 1) options.labelScale = 0.6; options.v3 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smaller names since 0.6
 const OPTION_FORM = [
@@ -141,7 +141,7 @@ const KEY_ACTIONS = [
   ["h", "Hide the selection"], ["p", "Place the preview model"], ["o", "Add a game object"], ["m", "Ruler"], ["n", "Minimap"],
   ["c", "Compare with the original"], ["l", "World or object axes"], ["q", "Objects tool"], ["b", "Collision: block"], ["x", "Collision: clear"],
 ];
-let keyMap = JSON.parse(localStorage.getItem("keyMap") || "{}");  // built-in key -> own key
+let keyMap = stored("keyMap", {});  // built-in key -> own key
 function translateKey(key) {
   const own = Object.entries(keyMap).find(([, k]) => k === key);
   if (own) return own[0];                       // an own key: do what its built-in key does
@@ -370,7 +370,7 @@ $("#tour-skip").addEventListener("click", () => showTour(-1));
 if (!localStorage.getItem("tourDone")) setTimeout(() => showTour(0), 1500);
 
 // ---------- tabs of open maps: switch without losing unsaved work (kept as a draft) ----------
-let mapTabs = JSON.parse(localStorage.getItem("mapTabs") || "[]");  // [{ path, draft }]
+let mapTabs = stored("mapTabs", []);  // [{ path, draft }]
 function saveTabs() { localStorage.setItem("mapTabs", JSON.stringify(mapTabs)); }
 function renderTabs() {
   const bar = $("#map-tabs");

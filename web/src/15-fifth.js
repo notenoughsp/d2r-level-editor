@@ -31,7 +31,7 @@ applyFog();
 function renderViewButtons() {
   const box = $("#view-buttons");
   if (!box) return;
-  const views = presetPath ? JSON.parse(localStorage.getItem(viewKey()) || "{}") : {};
+  const views = presetPath ? stored(viewKey(), {}) : {};
   box.textContent = "";
   for (const n of ["1", "2", "3", "4"]) {
     const b = document.createElement("button");

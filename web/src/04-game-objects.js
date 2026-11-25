@@ -111,9 +111,10 @@ function showGameProps() {
   const list = ob.type === 1 ? gameObjects.catalog.npc : gameObjects.catalog.obj;
   const el = $("#props");
   el.className = "";
-  el.innerHTML = `<div class="prop-name">${ob.name}</div><div class="prop-model">Game object (DS1) · ${ob.type === 1 ? "NPC / monster" : "Object"} · ID ${ob.id}` +
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");  // own NPC names are typed in
+  el.innerHTML = `<div class="prop-name">${esc(ob.name)}</div><div class="prop-model">Game object (DS1) · ${ob.type === 1 ? "NPC / monster" : "Object"} · ID ${ob.id}` +
     `${ob.path && ob.path.length ? ` · path with ${ob.path.length} points` : ""}</div>` +
-    `<div class="prop-row"><span>Type</span><select id="go-id">${list.map((e) => `<option value="${e.id}"${e.id === ob.id ? " selected" : ""}>${e.id}: ${e.name}</option>`).join("")}</select></div>` +
+    `<div class="prop-row"><span>Type</span><select id="go-id">${list.map((e) => `<option value="${e.id}"${e.id === ob.id ? " selected" : ""}>${e.id}: ${esc(e.name)}</option>`).join("")}</select></div>` +
     `<div class="prop-row"><span>Subtile</span><input id="go-x" type="number" value="${ob.x}"><input id="go-y" type="number" value="${ob.y}"><span></span></div>` +
     (ob.type === 1 && gameObjects.editable ? `<div class="prop-buttons"><button id="go-path" title="Click points on the ground; Enter: done, Esc: cancel">Draw a walking path</button>` +
       `${ob.path && ob.path.length ? `<button id="go-path-clear">Remove the path</button>` : ""}</div>` : "") +
@@ -234,7 +235,7 @@ function copySelection() {
   setStatus(`${items.length} object(s) copied`);
 }
 async function paste(fromKit = null, inPlace = false) {
-  const clip = fromKit || JSON.parse(localStorage.getItem("d2r-clipboard") || "null");
+  const clip = fromKit || stored("d2r-clipboard", null);
   if (!clip || !doc) return setStatus("The clipboard is empty");
   beginEdit();
   const target = cursorGround ? cursorGround.clone() : orbit.target.clone();

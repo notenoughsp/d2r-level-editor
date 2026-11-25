@@ -155,7 +155,7 @@ async function addObjectFor(ent, into = root) {
 }
 
 let loadToken = 0;  // the newest openPreset call; older ones stop when it changes
-function recentMaps() { return JSON.parse(localStorage.getItem("recentMaps") || "[]"); }
+function recentMaps() { return stored("recentMaps", []); }
 function rememberView() {
   if (presetPath) localStorage.setItem("lastView:" + presetPath, JSON.stringify({ p: camera.position.toArray(), t: orbit.target.toArray() }));
 }
@@ -223,7 +223,7 @@ async function openPreset(path, opts = {}) {
   if (stale()) return;
   dirty = restoredDraft;
   restoredDraft = false;
-  const last = JSON.parse(localStorage.getItem("lastView:" + path) || "null");
+  const last = stored("lastView:" + path, null);
   if (last) {  // back where you left this map
     camera.position.fromArray(last.p);
     orbit.target.fromArray(last.t);

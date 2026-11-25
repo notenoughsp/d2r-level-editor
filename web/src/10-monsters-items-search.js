@@ -79,7 +79,7 @@ $("#mon-save").addEventListener("click", async () => {
 let itemData = null, itemSel = -1;
 async function openItems() {
   itemData = await (await fetch(api("items"))).json();
-  $("#it-bases").innerHTML = itemData.bases.map((b) => `<option value="${b.code}">${b.name.replace(/"/g, "&quot;")}</option>`).join("");
+  $("#it-bases").innerHTML = itemData.bases.map((b) => `<option value="${b.code}">${b.name.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</option>`).join("");
   $("#it-props").innerHTML = itemData.props.map((p) => `<option value="${p}">`).join("");
   itemSel = itemData.items.length ? 0 : -1;
   renderItems();
@@ -198,7 +198,7 @@ $("#show-lights").addEventListener("change", () => { lightTick = 0; updateMapLig
 // ---------- camera flight over the stored views 1-4 ----------
 let flight = null;
 function startFlight() {
-  const views = JSON.parse(localStorage.getItem(viewKey()) || "{}");
+  const views = stored(viewKey(), {});
   const list = ["1", "2", "3", "4"].map((k) => views[k]).filter(Boolean);
   if (list.length < 2) return setStatus(tr("Store at least two views first (Ctrl+1 ... Ctrl+4)"));
   flight = { list, i: 0, t: 0 };
