@@ -72,6 +72,39 @@ class GameData(unittest.TestCase):
                 s.kit_file(name)
         self.assertFalse(s.reserved_name("console"))
 
+    def test_project_switch_is_all_or_nothing(self):
+        s = self.server
+        s.switch_project("Default")
+        (s.PROJECT / "data").mkdir(parents=True, exist_ok=True)
+        (s.PROJECT / "data" / "mine.txt").write_text("x", encoding="utf-8")
+        state = s.PROJECT.parent / "editor_state"
+        state.mkdir(parents=True, exist_ok=True)
+        held = open(state / "busy.txt", "w", encoding="utf-8")  # an open file: Windows cannot move its folder
+        try:
+            with self.assertRaises(ValueError):
+                s.switch_project("Other")
+            self.assertEqual(s.current_project(), "Default")
+            self.assertTrue((s.PROJECT / "data" / "mine.txt").exists())  # nothing moved away
+            self.assertFalse((s.PROJECTS / "Default").exists())          # no half parked project
+        finally:
+            held.close()
+        s.switch_project("Other")
+        s.switch_project("Default")
+        self.assertTrue((s.PROJECT / "data" / "mine.txt").exists())
+
+    def test_atomic_write_leaves_no_parts(self):
+        import threading  # noqa: PLC0415
+        p = pathlib.Path(TMP.name) / "atomic" / "f.bin"
+        threads = [threading.Thread(target=self.server.write_atomic, args=(p, bytes([i]) * 100_000)) for i in range(8)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        data = p.read_bytes()
+        self.assertEqual(len(data), 100_000)
+        self.assertEqual(len(set(data)), 1)  # one whole write, never a mix
+        self.assertEqual([x.name for x in p.parent.iterdir()], ["f.bin"])  # no temporary files left
+
     def test_refused_mod_name_is_not_stored(self):
         s = self.server
         before = s.read_modinfo()["name"]

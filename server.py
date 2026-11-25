@@ -335,8 +335,7 @@ def replace_preset(target, source):
         if dst.exists():  # keep what was there, in case the replacement was a mistake
             (backup / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(dst, backup / rel)
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(data)
+        write_atomic(dst, data)
     links_file(target).unlink(missing_ok=True)   # links point at entities of the old layout
     draft_file(target).unlink(missing_ok=True)
     return {"replaced": target, "source": source, "files": len(files),
@@ -583,8 +582,7 @@ def write_ds1_override(ds1_path, data):
         if dst.exists():
             dst.unlink()
     else:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(data)
+        write_atomic(dst, data)
 
 
 def edit_collision(ds1_path, ops):
@@ -780,9 +778,7 @@ def write_project(path, data):
     key = path.replace("\\", "/").lower().lstrip("/")
     if ".." in key.split("/") or ":" in key or not key.startswith("data/"):
         raise ValueError(f"bad path {path}")
-    dst = PROJECT / key
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_bytes(data)
+    write_atomic(PROJECT / key, data)  # a crash while saving never leaves half a file
 
 
 def decode_image(b64):
@@ -855,14 +851,27 @@ def make_import(body):
     return {"model": model, "vertices": verts, "triangles": tris}
 
 
+def write_atomic(p, data):
+    """Write a file so no reader ever sees half of it (another request, or a crash while writing):
+    a temporary file next to it, then one rename."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(data)
+    try:
+        os.replace(tmp, p)
+    except PermissionError:  # Windows: the file is being read right now; it was written by another request
+        tmp.unlink(missing_ok=True)
+        if not p.exists():
+            raise
+
+
 def cached(kind, key, make, ext):
     h = hashlib.sha1(key.encode()).hexdigest()[:16]
     p = CACHE / kind / f"{h}.{ext}"
     if p.exists():
         return p.read_bytes()
     data = make()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(data)
+    write_atomic(p, data)
     return data
 
 
@@ -1111,7 +1120,11 @@ def build_act(export_name=None):
 # ---------------------------------------------------------------- into the game
 def game_running():
     """D2RLoader runs its own copy of the game, so both process names count."""
-    r = subprocess.run(["tasklist", "/NH", "/FO", "CSV"], capture_output=True, text=True)
+    try:
+        r = subprocess.run(["tasklist", "/NH", "/FO", "CSV"], capture_output=True, text=True, timeout=15)
+    except subprocess.TimeoutExpired:
+        return True  # unsure: better not start a second game
+
     names = {line.split(",")[0].strip('"').lower() for line in r.stdout.splitlines() if line}
     return bool(names & {"d2r.exe", "d2rloader.exe"})
 
@@ -1344,19 +1357,32 @@ def switch_project(name):
         park = PROJECTS / cur
         if park.exists():
             raise ValueError(f"projects/{cur} exists already; move it away first.")
+        nxt = PROJECTS / name
+        # all or nothing: every move is undone again when one of them fails (a file in use)
+        moves = [(PROJECT, park / "project"), (state, park / "editor_state"),
+                 (nxt / "project", PROJECT), (nxt / "editor_state", state)]
+        done = []
         park.mkdir(parents=True)
         try:
-            for src, dst in ((PROJECT, park / "project"), (state, park / "editor_state")):
+            for src, dst in moves:
                 if src.exists():
                     src.rename(dst)
+                    done.append((src, dst))
         except OSError:
+            for src, dst in reversed(done):
+                try:
+                    dst.rename(src)
+                except OSError:
+                    pass
+            try:
+                park.rmdir()
+            except OSError:
+                pass
             raise ValueError("A project file is in use; close the game and other programs and try again.")
-        nxt = PROJECTS / name
-        for part, dst in (("project", PROJECT), ("editor_state", state)):
-            if (nxt / part).exists():
-                (nxt / part).rename(dst)
-        if nxt.exists():
-            shutil.rmtree(nxt, ignore_errors=True)  # empty now
+        try:
+            nxt.rmdir()  # empty now; anything else in it stays
+        except OSError:
+            pass
         PROJECT.mkdir(parents=True, exist_ok=True)
         CURRENT_PROJECT.write_text(name, encoding="utf-8")
         _size_cache.clear()
@@ -1822,7 +1848,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "too large"})
                 f = thumb_file(q["path"])
                 f.parent.mkdir(parents=True, exist_ok=True)
-                f.write_bytes(raw)
+                write_atomic(f, raw)
                 self.send(200, {"saved": True})
             elif u.path == "/api/mods/merge":
                 import modmerge
@@ -1901,8 +1927,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.rfile.read(int(self.headers["Content-Length"] or 0))
                 if body:
                     json.loads(body)
-                    f.parent.mkdir(parents=True, exist_ok=True)
-                    f.write_bytes(body)
+                    write_atomic(f, body)
                 elif f.exists():
                     f.unlink()  # empty body: discard the draft
                 self.send(200, {"ok": True})
@@ -1938,8 +1963,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 json.loads(body)  # must be valid JSON
                 dst = PROJECT / key
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_bytes(body)
+                write_atomic(dst, body)  # a crash while saving never leaves half a map
                 draft_file(key).unlink(missing_ok=True)  # saved: the draft is no longer needed
                 self.send(200, {"saved": str(dst)})
             else:
