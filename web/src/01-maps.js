@@ -160,6 +160,15 @@ function writeTransform(obj) {
   t.scale = { x: r(obj.scale.x), y: r(obj.scale.y), z: r(obj.scale.z) };
 }
 
+async function buildPrefab(path, g, depth) {
+  try {
+    const sub = await (await fetch(api("preset", { path }))).json();
+    for (const e of sub.entities || []) buildEntity(e, g, depth + 1);
+  } catch {
+    g.add(placeholder());
+  }
+}
+
 async function buildEntity(ent, parent, depth = 0) {
   const g = new THREE.Group();
   g.name = ent.name;
@@ -178,13 +187,10 @@ async function buildEntity(ent, parent, depth = 0) {
       g.remove(ph);
       g.add(m ? m.clone(true) : placeholder());
     });
+    // a few entities (act 3 bog) have a model and a prefab: the game draws both
+    if (pf && pf.prefab && depth < 4) buildPrefab(pf.prefab, g, depth);
   } else if (pf && pf.prefab && depth < 4) {
-    try {
-      const sub = await (await fetch(api("preset", { path: pf.prefab }))).json();
-      for (const e of sub.entities || []) buildEntity(e, g, depth + 1);
-    } catch {
-      g.add(placeholder());
-    }
+    await buildPrefab(pf.prefab, g, depth);
   } else if (depth === 0 && comp(ent, "TransformDefinitionComponent")) {
     const marker = helperMarker(ent);
     marker.visible = showHelpers;
