@@ -6,7 +6,7 @@ const cacheAdd = THREE.Cache.add.bind(THREE.Cache);
 THREE.Cache.add = (key, file) => { if (String(key).includes("/api/texture")) cacheAdd(key, file); };
 const loader = new GLTFLoader();
 const modelCache = new Map();
-const ASSET_VERSION = 5; // bump when the server-side model conversion changes (busts browser caches)
+const ASSET_VERSION = 6; // bump when the server-side model conversion changes (busts browser caches)
 let lod = 1;
 
 let loadsPending = 0, loadsDone = 0;
