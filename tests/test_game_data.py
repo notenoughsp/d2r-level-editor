@@ -127,6 +127,9 @@ class GameData(unittest.TestCase):
         (mods / "Old" / "d2rloader" / "plugins").mkdir(parents=True)
         (mods / "Old" / "d2rloader" / "plugins" / "d2r-fixed-seed.dll").write_bytes(b"")
         self.assertTrue(ok(mods / "Old"))
+        (mods / "Act" / "d2rloader" / "plugins").mkdir(parents=True)  # a packaged act: no fixed-seed plugin
+        (mods / "Act" / "d2rloader" / "plugins" / "d2r-world.dll").write_bytes(b"")
+        self.assertTrue(ok(mods / "Act"))
 
     def test_project_import_stays_in_its_folder(self):
         buf = io.BytesIO()

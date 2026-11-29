@@ -1512,12 +1512,17 @@ def make_upload_zip(name, mod, info):
 EXPORT_MARK = "d2r-level-editor.json"  # in mods/<name>/: this folder is an editor export
 
 
+OWN_PLUGINS = ("d2r-fixed-seed.dll", "d2r-npc.dll", "d2r-world.dll")
+
+
 def export_target_ok(mod):
     """An export replaces the mod folder's files: only into a new or empty folder, or an earlier
-    export (the mark, or for exports before the mark the fixed-seed plugin every export carries)."""
+    export (the mark, or for exports before the mark one of the plugins only the editor and its
+    world tools write: fixed seed, NPCs, d2r-world; a packaged act drops the fixed-seed plugin)."""
     if not mod.exists() or not any(mod.iterdir()):
         return True
-    return (mod / EXPORT_MARK).exists() or (mod / "d2rloader" / "plugins" / "d2r-fixed-seed.dll").exists()
+    plugins = mod / "d2rloader" / "plugins"
+    return (mod / EXPORT_MARK).exists() or any((plugins / p).exists() for p in OWN_PLUGINS)
 
 
 def export_mod(name, info=None, make_zip=False):
