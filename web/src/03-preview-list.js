@@ -167,6 +167,7 @@ function kindOf(ent) {
   if (comp(ent, "TerrainDefinitionComponent")) return ["⛰", "Terrain"];
   if (comp(ent, "PrefabPlacementDefinitionComponent")) return ["▣", "Prefab"];
   if (comp(ent, "ModelDefinitionComponent")) return ["■", "Model"];
+  if (comp(ent, "ModelVariationDefinitionComponent")) return ["■", "Model (variations)"];
   const k = HELPER_KINDS.find(([t]) => comp(ent, t));
   return ["◆", k ? k[2] : "Other"];
 }

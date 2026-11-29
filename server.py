@@ -1752,7 +1752,7 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/model":
                 lod = int(q.get("lod", "1"))
                 f = model_file(q["path"], lod)
-                self.send(200, cached("glb", f + "|t2" + version_key(f), lambda: model_export.convert(read_asset(f)), "glb"), "model/gltf-binary")
+                self.send(200, cached("glb", f + "|t3" + version_key(f), lambda: model_export.convert(read_asset(f)), "glb"), "model/gltf-binary")
             elif u.path == "/api/texture":
                 mip = int(q.get("mip", "1"))
                 p = q["path"]

@@ -871,6 +871,7 @@ const DE = {
   "Terrain": "Gelände",
   "Prefab": "Prefab",
   "Model": "Modell",
+  "Model (variations)": "Modell (Varianten)",
   "Left click: select · Shift+click: add to/remove from the selection · drag with the left mouse button: box selection · Esc: deselect": "Linksklick: auswählen · Shift+Klick: zur Auswahl hinzufügen/entfernen · Linke Maus ziehen: Rahmenauswahl · Esc: Auswahl aufheben",
   "Ctrl+C/Ctrl+V: copy/paste (at the mouse cursor, also into other maps) · arrow keys: move one snap step (Shift ×10), Page Up/Down: height · G: drop to ground · T: top view · O: add a game object at the mouse cursor": "Strg+C/Strg+V: kopieren/einfügen (am Mauszeiger, auch in andere Karten) · Pfeiltasten: um einen Rasterschritt schieben (Shift ×10), Bild↑/Bild↓: Höhe · G: auf den Boden setzen · T: Draufsicht · O: Spielobjekt am Mauszeiger hinzufügen",
   "Game objects (from the DS1, used by the game): red cones = NPCs/monsters (line = walking path), turquoise cubes = objects. Select, drag, change the type and delete them like other objects.": "Spielobjekte (aus der DS1, im Spiel wirksam): rote Kegel = NPCs/Monster (Linie = Laufweg), türkise Würfel = Objekte. Auswählen, ziehen, Typ ändern, löschen wie andere Objekte.",

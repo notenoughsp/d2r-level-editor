@@ -92,8 +92,48 @@ const undoStack = [];
 const comp = (ent, type) => ent.components.find((c) => c.type === type);
 const primary = () => selection[selection.length - 1] || null;
 
+// A number from 0 to n-1 that stays the same for an entity (its id and a salt): the game picks model
+// and transform variations at random per placement; the editor shows one fixed pick per object.
+function entityPick(ent, salt, n) {
+  let h = ((ent.id >>> 0) ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return n > 0 ? ((h ^ (h >>> 16)) >>> 0) % n : 0;
+}
+
+// The model file of an entity: ModelDefinitionComponent, or one entry of its
+// ModelVariationDefinitionComponent (picked by weight; walls and floors of many maps use these).
+function modelFileOf(ent) {
+  const md = comp(ent, "ModelDefinitionComponent");
+  if (md && md.filename) return md.filename;
+  const mv = comp(ent, "ModelVariationDefinitionComponent");
+  const list = (mv && mv.variations || []).filter((v) => v.filename);
+  if (!list.length) return null;
+  const total = list.reduce((s, v) => s + Math.max(0, +v.weight || 0), 0);
+  if (total <= 0) return list[entityPick(ent, 1, list.length)].filename;
+  let r = entityPick(ent, 1, 100000) / 100000 * total;
+  for (const v of list) { r -= Math.max(0, +v.weight || 0); if (r < 0) return v.filename; }
+  return list[list.length - 1].filename;
+}
+
+// A value from min to max in steps of inc (the TransformVariationDefinitionComponent ranges).
+function variationStep(ent, salt, min, max, inc) {
+  const steps = inc > 0 ? Math.floor((max - min) / inc + 1e-6) : 0;
+  return min + (steps > 0 ? entityPick(ent, salt, steps + 1) * inc : 0);
+}
+
 function applyTransform(obj, ent) {
   const t = comp(ent, "TransformDefinitionComponent");
+  const tv = !t && comp(ent, "TransformVariationDefinitionComponent");
+  if (tv) {  // place, rotation (degrees) and scale from ranges instead of one transform
+    const p = tv.position || { x: 0, y: 0, z: 0 };
+    obj.position.set(p.x, p.y, p.z);
+    const r = (k, salt) => variationStep(ent, salt, tv.minRotation?.[k] ?? 0, tv.maxRotation?.[k] ?? 0, tv.rotationIncrement?.[k] ?? 0);
+    obj.rotation.set(THREE.MathUtils.degToRad(r("x", 2)), THREE.MathUtils.degToRad(r("y", 3)), THREE.MathUtils.degToRad(r("z", 4)));
+    const s = (k, salt) => variationStep(ent, salt, tv.minScale?.[k] ?? 1, tv.maxScale?.[k] ?? 1, tv.scaleIncrement?.[k] ?? 0);
+    obj.scale.set(s("x", 5), s("y", 6), s("z", 7));
+    return;
+  }
   if (!t) return;
   obj.position.set(t.position.x, t.position.y, t.position.z);
   obj.quaternion.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w);
@@ -102,6 +142,17 @@ function applyTransform(obj, ent) {
 
 function writeTransform(obj) {
   const t = comp(obj.userData.entity, "TransformDefinitionComponent");
+  const tv = !t && comp(obj.userData.entity, "TransformVariationDefinitionComponent");
+  if (tv) {  // a moved or turned object keeps its variation component, now with this one place
+    const r = (v) => Math.round(v * 1e6) / 1e6;
+    const e = new THREE.Euler().setFromQuaternion(obj.quaternion);
+    const deg = { x: r(THREE.MathUtils.radToDeg(e.x)), y: r(THREE.MathUtils.radToDeg(e.y)), z: r(THREE.MathUtils.radToDeg(e.z)) };
+    const sc = { x: r(obj.scale.x), y: r(obj.scale.y), z: r(obj.scale.z) };
+    tv.position = { x: r(obj.position.x), y: r(obj.position.y), z: r(obj.position.z) };
+    tv.minRotation = { ...deg }; tv.maxRotation = { ...deg };
+    tv.minScale = { ...sc }; tv.maxScale = { ...sc };
+    return;
+  }
   if (!t) return;
   const r = (v) => Math.round(v * 1e6) / 1e6;
   t.position = { x: r(obj.position.x), y: r(obj.position.y), z: r(obj.position.z) };
@@ -116,13 +167,14 @@ async function buildEntity(ent, parent, depth = 0) {
   parent.add(g);
   const md = comp(ent, "ModelDefinitionComponent");
   const pf = comp(ent, "PrefabPlacementDefinitionComponent");
+  const file = modelFileOf(ent);
   if (md && md.filename && comp(ent, "TerrainDefinitionComponent")) {
     g.userData.terrain = true; // ground mesh: neutral colour, not selectable
     loadModel(md.filename).then((m) => m && g.add(terrainObject(m)));
-  } else if (md && md.filename) {
+  } else if (file) {
     const ph = placeholder();
     g.add(ph);
-    loadModel(md.filename).then((m) => {
+    loadModel(file).then((m) => {
       g.remove(ph);
       g.add(m ? m.clone(true) : placeholder());
     });
@@ -366,24 +418,6 @@ $("#sd-view").addEventListener("dblclick", (e) => {
 
 function terrainObject(m) {
   const t = m.clone(true);
-  // A terrain mesh keeps its points in map coordinates already (from about 0 to the map size), but
-  // the model also carries its centre as the mesh position: applied on top, the ground lay beside
-  // the map, and where it belongs there was none. The game draws it at the points themselves. The
-  // centre sits on the mesh or on a node above it, so every node inside the model is reset.
-  let absolute = true;
-  t.traverse((o) => {
-    if (!o.isMesh) return;
-    o.geometry.computeBoundingBox();
-    const b = o.geometry.boundingBox;
-    if (!b || b.min.x < -1 || b.min.z < -1) absolute = false;
-  });
-  if (absolute) {
-    t.traverse((o) => {  // the entity's own transform is on the group the terrain goes into
-      o.position.set(0, 0, 0);
-      o.quaternion.identity();
-      o.scale.set(1, 1, 1);
-    });
-  }
   t.updateMatrixWorld(true);
   const v = new THREE.Vector3();
   t.traverse((o) => {
@@ -418,8 +452,8 @@ function frameAll() {
 
 function updateSceneInfo() {
   if (!doc) return;
-  const models = doc.entities.filter((e) => comp(e, "ModelDefinitionComponent")).length;
-  const helpers = doc.entities.filter((e) => !comp(e, "ModelDefinitionComponent") && !comp(e, "PrefabPlacementDefinitionComponent")).length;
+  const models = doc.entities.filter((e) => modelFileOf(e)).length;
+  const helpers = doc.entities.filter((e) => !modelFileOf(e) && !comp(e, "PrefabPlacementDefinitionComponent")).length;
   updateTitle();
   const shortName = presetPath ? presetPath.replace("data/hd/env/preset/", "") : doc.name;
   $("#scene-info").innerHTML = `<b>${shortName}</b><br>${doc.entities.length} objects: ${models} models, ${helpers} helper objects<br>` +

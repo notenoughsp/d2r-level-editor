@@ -6,7 +6,11 @@ Vertex decoding (verified on act1 palisade):
   Normal    BinormalInt8 x4: xyz / 127
   TextureCoordinates0  Real16/Real32 x2
   DiffuseColor0  NormalUInt8 x4 (vertex colour)
-Each Granny model has an InitialPlacement transform; its meshes become glTF nodes with it.
+Each Granny model has an InitialPlacement transform. The game does not apply it to the points of
+an environment model: they are already where the model is drawn. Checked against the physics boxes
+of the map entities (they sit on their models in the game): for 640 of 664 models with a placement
+the box matches the points as they are, for 16 the moved points. So the meshes become glTF nodes
+without it (with it, barrels, crates, walls and whole terrains were drawn up to tens of units away).
 Materials: Maps with Usage AlbedoTexture -> Map.Texture.FromFileName. The GLB references
 textures by URI /api/texture?path=<path>, served by the editor server as PNG.
 
@@ -201,17 +205,15 @@ def convert(data):
         if prims:
             glb.j["meshes"].append({"name": mesh.get("Name"), "primitives": prims})
             mesh_index[id(mesh)] = len(glb.j["meshes"]) - 1
-    # one node per Granny model placement, children per bound mesh
+    # one node per mesh bound to a Granny model (the points as they are, see the top of the file)
     placed = set()
     for model in root.get("Models") or []:
-        m = mat_from_scale_shear(model["InitialPlacement"]) if model.get("InitialPlacement") else np.eye(4)
         for mb in model.get("MeshBindings") or []:
             mesh = mb.get("Mesh")
             if mesh is None or id(mesh) not in mesh_index:
                 continue
             placed.add(id(mesh))
-            glb.j["nodes"].append({"name": model.get("Name"), "mesh": mesh_index[id(mesh)],
-                                   "matrix": m.T.flatten().tolist()})
+            glb.j["nodes"].append({"name": model.get("Name"), "mesh": mesh_index[id(mesh)]})
             glb.j["scenes"][0]["nodes"].append(len(glb.j["nodes"]) - 1)
     for mesh in root.get("Meshes") or []:
         if id(mesh) in mesh_index and id(mesh) not in placed:
