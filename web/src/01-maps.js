@@ -179,7 +179,7 @@ async function buildEntity(ent, parent, depth = 0) {
   const file = modelFileOf(ent);
   if (md && md.filename && comp(ent, "TerrainDefinitionComponent")) {
     g.userData.terrain = true; // ground mesh: neutral colour, not selectable
-    loadModel(md.filename).then((m) => m && g.add(terrainObject(m)));
+    loadModel(md.filename).then((m) => { if (!m) return; const t = terrainObject(m); g.add(t); terrainReady(t); });
   } else if (file) {
     const ph = placeholder();
     g.add(ph);
@@ -237,6 +237,7 @@ async function openPreset(path, opts = {}) {
   const myRoot = root;
   scene.add(root);
   entityObjects.clear();
+  heightGrid = null;  // the next map's ground builds its own
   undoStack.length = 0;
   redoStack.length = 0;
   presetPath = path;
@@ -269,7 +270,7 @@ async function openPreset(path, opts = {}) {
   // The ground is either a terrain entity in the list or the mesh next to the json
   // (<name>/terrain_lod0.model).
   if (!doc.entities.some((e) => comp(e, "TerrainDefinitionComponent"))) {
-    loadModel(path.replace(/\.json$/, "/terrain_lod0.model")).then((m) => m && myRoot.add(terrainObject(m)));
+    loadModel(path.replace(/\.json$/, "/terrain_lod0.model")).then((m) => { if (!m) return; const t = terrainObject(m); myRoot.add(t); terrainReady(t); });
   }
   let n = 0;
   const myDoc = doc;

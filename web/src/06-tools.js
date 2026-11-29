@@ -265,7 +265,7 @@ function screenshot(e) {
   for (const o of hide) o.visible = false;
   const ratio = renderer.getPixelRatio();
   if (options.shotDouble) renderer.setPixelRatio(ratio * 2);
-  renderer.render(scene, camera);
+  renderView();  // as on screen, with the glow of the game look
   const url = renderer.domElement.toDataURL("image/png");
   if (options.shotDouble) { renderer.setPixelRatio(ratio); resize(); }
   for (const o of hide) o.visible = true;

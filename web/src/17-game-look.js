@@ -70,6 +70,7 @@ function applyGameLight() {
   }
   lookPlayer.visible = true;
   lookPlayer.intensity = Math.min(60, v.playerPower / 60);
+  stampShade.value = Math.min(1, 0.25 + hemi.intensity * 0.45 + (lookKey.visible ? lookKey.intensity * 0.12 : 0));  // unlit ground stamps as dark as the ground
 }
 
 function updateGameLook() {
@@ -161,6 +162,7 @@ function setGameLook(on) {
     renderer.toneMappingExposure = s.exposure;
     lookKey.visible = lookPlayer.visible = false;
     setLookShadows(false);
+    stampShade.value = 1;
     if (scene.userData.border) scene.userData.border.visible = options.showBorder !== false;
     for (const l of lookFires) l.visible = false;
     setStatus(tr("Game look off"));

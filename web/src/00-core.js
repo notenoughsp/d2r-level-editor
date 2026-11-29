@@ -109,6 +109,7 @@ renderer.setAnimationLoop(() => {
   updateFlight(frameDt);
   updateCameraAnim(frameDt);
   updateWalk(frameDt);
+  processStamps();
   if (gameSelBox) gameSelBox.update();
   updateLightRadius();
   syncTileGrid();

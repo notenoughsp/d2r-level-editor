@@ -608,31 +608,128 @@ function stampTexture(path) {
 }
 const blankTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
 blankTex.needsUpdate = true;
+// stamp materials draw without the scene's lights: the game look darkens them with "shade"
+const stampShade = { value: 1.0 };
 function stampMaterial(sc) {
+  // a channel's layer index 4294967295 (-1) means "no layer": that channel paints nothing
+  const has = (i) => (biomeLayers[i] && biomeLayers[i].Albedo ? 1 : 0);
   const alb = (i) => { const l = biomeLayers[i]; return l && l.Albedo ? stampTexture(l.Albedo) : blankTex; };
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
     uniforms: { mask: { value: stampTexture(sc.mask) }, aR: { value: alb(sc.layerIndexR) }, aG: { value: alb(sc.layerIndexG) },
-      aB: { value: alb(sc.layerIndexB) }, rep: { value: 4.0 } },
+      aB: { value: alb(sc.layerIndexB) }, rep: { value: 4.0 }, shade: stampShade,
+      use: { value: new THREE.Vector3(has(sc.layerIndexR), has(sc.layerIndexG), has(sc.layerIndexB)) } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: `uniform sampler2D mask, aR, aG, aB; uniform float rep; varying vec2 vUv;
-      void main(){ vec4 m = texture2D(mask, vUv); vec2 t = vUv * rep;
+    fragmentShader: `uniform sampler2D mask, aR, aG, aB; uniform float rep, shade; uniform vec3 use; varying vec2 vUv;
+      void main(){ vec4 m = texture2D(mask, vUv); m.rgb *= use; vec2 t = vUv * rep;
         float sum = m.r + m.g + m.b;
         vec3 c = (texture2D(aR, t).rgb * m.r + texture2D(aG, t).rgb * m.g + texture2D(aB, t).rgb * m.b) / max(sum, 0.001);
         float a = clamp(max(m.r, max(m.g, m.b)), 0.0, 1.0);
-        gl_FragColor = vec4(c * 0.85, a * 0.9); }`,
+        gl_FragColor = vec4(c * 0.85 * shade, a * 0.9);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
 }
 function stampPlane(ent) {
   const sc = comp(ent, "TerrainStampDefinitionComponent");
   if (!sc || !sc.mask || !options.stamps) return null;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), stampMaterial(sc));
+  // a grid of points, laid onto the ground once the terrain is there (conformStamp)
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 12, 12).rotateX(-Math.PI / 2), stampMaterial(sc));
   m.position.y = 0.15;
+  pendingStamps.add(m);
   m.renderOrder = 2;
   m.userData.stamp = true;
   m.raycast = () => {};
   return m;
 }
+// ---------- ground stamps follow the ground: a height grid of the terrain (1 unit per cell) ----------
+let heightGrid = null;
+const pendingStamps = new Set();
+function buildHeightGrid(terrain) {
+  terrain.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(terrain);
+  if (box.isEmpty()) return null;
+  const x0 = Math.floor(box.min.x), z0 = Math.floor(box.min.z);
+  const w = Math.ceil(box.max.x) - x0 + 1, h = Math.ceil(box.max.z) - z0 + 1;
+  const data = new Float32Array(w * h).fill(NaN);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  terrain.traverse((o) => {
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i < n; i += 3) {
+      const ia = idx ? idx.getX(i) : i, ib = idx ? idx.getX(i + 1) : i + 1, ic = idx ? idx.getX(i + 2) : i + 2;
+      a.fromBufferAttribute(pos, ia).applyMatrix4(o.matrixWorld);
+      b.fromBufferAttribute(pos, ib).applyMatrix4(o.matrixWorld);
+      c.fromBufferAttribute(pos, ic).applyMatrix4(o.matrixWorld);
+      const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+      if (Math.abs(d) < 1e-9) continue;
+      const minX = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x)) - x0), maxX = Math.min(w - 1, Math.floor(Math.max(a.x, b.x, c.x)) - x0);
+      const minZ = Math.max(0, Math.ceil(Math.min(a.z, b.z, c.z)) - z0), maxZ = Math.min(h - 1, Math.floor(Math.max(a.z, b.z, c.z)) - z0);
+      for (let gz = minZ; gz <= maxZ; gz++) {
+        for (let gx = minX; gx <= maxX; gx++) {
+          const px = gx + x0, pz = gz + z0;
+          const l1 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / d;
+          const l2 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / d;
+          const l3 = 1 - l1 - l2;
+          if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+          const y = l1 * a.y + l2 * b.y + l3 * c.y;
+          const k = gz * w + gx;
+          if (!(data[k] >= y)) data[k] = y;  // the top surface
+        }
+      }
+    }
+  });
+  return { x0, z0, w, h, data };
+}
+function heightAt(x, z) {
+  const g = heightGrid;
+  if (!g) return null;
+  const fx = x - g.x0, fz = z - g.z0, ix = Math.floor(fx), iz = Math.floor(fz);
+  if (ix < 0 || iz < 0 || ix >= g.w - 1 || iz >= g.h - 1) return null;
+  const v = (i, j) => g.data[j * g.w + i];
+  const h00 = v(ix, iz), h10 = v(ix + 1, iz), h01 = v(ix, iz + 1), h11 = v(ix + 1, iz + 1);
+  const hs = [h00, h10, h01, h11].filter((q) => !Number.isNaN(q));
+  if (!hs.length) return null;
+  if (hs.length < 4) return Math.max(...hs);
+  const tx = fx - ix, tz = fz - iz;
+  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+}
+function conformStamp(m) {
+  m.updateMatrixWorld(true);
+  const inv = m.matrixWorld.clone();
+  if (Math.abs(inv.determinant()) < 1e-9) return;
+  inv.invert();
+  const pos = m.geometry.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+    const y = heightAt(v.x, v.z);
+    if (y === null) continue;
+    v.y = y + 0.06;  // just above the ground
+    v.applyMatrix4(inv);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  pos.needsUpdate = true;
+  m.geometry.computeBoundingSphere();
+}
+// called every frame: stamps that are in the scene once the ground's height grid exists
+function processStamps() {
+  if (!heightGrid || !pendingStamps.size) return;
+  for (const m of pendingStamps) {
+    let top = m;
+    while (top.parent) top = top.parent;
+    if (top !== scene) { if (!m.parent) continue; pendingStamps.delete(m); continue; }  // not placed yet, or its map closed
+    pendingStamps.delete(m);
+    m.position.y = 0;
+    conformStamp(m);
+  }
+}
+function terrainReady(t) {
+  heightGrid = buildHeightGrid(t);
+  root.traverse((o) => { if (o.userData.stamp) pendingStamps.add(o); });
+}
+
 async function loadStampMasks() {
   if (!stampMasks) stampMasks = await (await fetch(api("stamps"))).json();
   const sel = $("#st-mask");
