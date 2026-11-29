@@ -786,22 +786,3 @@ window.addEventListener("resize", () => { for (const side of ["left", "right"]) 
 $("#btn-view").addEventListener("click", (e) => { e.stopPropagation(); $("#view-pop").classList.toggle("hidden"); });
 window.addEventListener("pointerdown", (e) => { if (!e.target.closest(".tb-menu")) $("#view-pop").classList.add("hidden"); }, true);
 
-// ---------- right panel: sections fold away with a click on their heading ----------
-(() => {
-  const right = $("#right");
-  const heads = [...right.querySelectorAll(":scope > h3")];
-  for (const h of heads) {
-    const sec = document.createElement("section");
-    sec.className = "fold";
-    h.before(sec);
-    const body = document.createElement("div");
-    body.className = "fold-body";
-    let n = h.nextSibling;
-    sec.append(h, body);
-    while (n && !(n.nodeType === 1 && n.tagName === "H3")) { const next = n.nextSibling; body.append(n); n = next; }
-    const key = "fold-" + (h.textContent || "").trim();
-    if (localStorage.getItem(key) === "1") sec.classList.add("closed");
-    h.addEventListener("click", () => { sec.classList.toggle("closed"); localStorage.setItem(key, sec.classList.contains("closed") ? "1" : "0"); });
-    h.title = "Click: fold away or open";
-  }
-})();

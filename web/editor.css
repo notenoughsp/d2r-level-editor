@@ -240,11 +240,6 @@ body.no-tips [title] { pointer-events: auto; }
 .tb-pop button { text-align: left; }
 .tb-pop hr { border: none; border-top: 1px solid #3a3326; margin: 2px 0; width: 100%; }
 /* ---- right panel sections ---- */
-section.fold { border-bottom: 1px solid #2a261f; padding-bottom: 6px; }
-section.fold > h3 { cursor: pointer; user-select: none; margin: 8px 0 6px; display: flex; justify-content: space-between; }
-section.fold > h3::after { content: "▾"; color: #888; }
-section.fold.closed > h3::after { content: "▸"; }
-section.fold.closed > .fold-body { display: none; }
 /* ---- lists: a bit more air, full names on hover ---- */
 .list li { padding: 4px 6px; }
 .list li:hover { background: #2a261f; color: #fff; }
@@ -314,3 +309,31 @@ label.snap-off { color: #e08a4a; }
 .opt-files { border-top: none; padding-top: 0; }
 .list-clear { float: right; padding: 0 5px; font-size: 10px; }
 .map-note-mark { color: #c7a35a; }
+
+/* ---------- tidy layout (16-layout.js): one toolbar row, menus, foldable side sections ---------- */
+#toolbar { flex-wrap: wrap; gap: 6px; padding: 5px 10px; min-height: 42px; }
+#toolbar .title { margin-right: 6px; letter-spacing: .3px; }
+.tb-group { gap: 2px; padding: 2px; }
+.tb-group.tb-plain { border-color: transparent; background: transparent; }
+.tb-group button, .tb-group select { padding: 4px 9px; }
+.tb-group select { padding: 3px 4px; }
+.tb-seg { gap: 0; }
+.tb-seg button { border-radius: 0; margin-left: -1px; }
+.tb-seg button:first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
+.tb-seg button:last-child { border-radius: 0 3px 3px 0; margin-left: 6px; border-radius: 3px; }
+.tb-narrow { padding-left: 5px !important; padding-right: 5px !important; }
+.tb-icon { min-width: 30px; }
+.tb-pop-right { left: auto; right: 0; }
+.tb-pop .snap-field { display: grid; grid-template-columns: 1fr 70px; gap: 8px; color: #bbb; }
+.tb-pop .snap-field input { width: 70px; }
+#right { padding: 4px 10px 10px; }
+#right details.side-sec { border-bottom: 1px solid #2a261f; padding-bottom: 6px; }
+#right details.side-sec > summary { list-style: none; cursor: pointer; user-select: none; color: #c7a35a; font-weight: 600;
+  font-size: 13px; padding: 9px 0 7px; display: flex; justify-content: space-between; }
+#right details.side-sec > summary::-webkit-details-marker { display: none; }
+#right details.side-sec > summary::after { content: "▸"; color: #777; }
+#right details.side-sec[open] > summary::after { content: "▾"; }
+#right .side-help { margin-top: 10px; }
+.link-btn { background: none; border: none; color: #c7a35a; padding: 0; text-decoration: underline; cursor: pointer; }
+.link-btn:hover { background: none; color: #e2c27a; }
+#btn-help2 { margin-top: 0; }
