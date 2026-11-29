@@ -45,3 +45,31 @@ for (const d of document.querySelectorAll("#right details.side-sec")) {
 const selectionSection = document.querySelector('#right details[data-sec="selection"]');
 new MutationObserver(() => { if (!$("#props").classList.contains("empty")) selectionSection.open = true; })
   .observe($("#props"), { attributes: true, attributeFilter: ["class"] });
+
+// Side panels fold away: the arrow on each splitter, or \ for both (a clean view for pictures).
+function setPanelFolded(side, folded) {
+  $("#" + side).classList.toggle("folded", folded);
+  const sp = document.querySelector(`.splitter[data-side="${side}"]`);
+  sp.classList.toggle("folded", folded);
+  const btn = sp.querySelector(".fold-btn");
+  const pointsLeft = (side === "left") !== folded;
+  btn.textContent = pointsLeft ? "‹" : "›";
+  btn.title = tr(folded ? "Show the panel (\\ both panels)" : "Fold the panel away (\\ both panels)");
+  localStorage.setItem("fold:" + side, folded ? "1" : "0");
+}
+for (const sp of document.querySelectorAll(".splitter")) {
+  const side = sp.dataset.side;
+  const btn = document.createElement("button");
+  btn.className = "fold-btn";
+  btn.addEventListener("pointerdown", (e) => e.stopPropagation());  // a click, not a drag of the splitter
+  btn.addEventListener("dblclick", (e) => e.stopPropagation());
+  btn.addEventListener("click", () => setPanelFolded(side, !$("#" + side).classList.contains("folded")));
+  sp.appendChild(btn);
+  setPanelFolded(side, localStorage.getItem("fold:" + side) === "1");
+}
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "\\" || e.ctrlKey || e.altKey || e.metaKey || (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]"))) return;
+  const fold = !($("#left").classList.contains("folded") && $("#right").classList.contains("folded"));
+  setPanelFolded("left", fold);
+  setPanelFolded("right", fold);
+});

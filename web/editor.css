@@ -337,3 +337,10 @@ label.snap-off { color: #e08a4a; }
 .link-btn { background: none; border: none; color: #c7a35a; padding: 0; text-decoration: underline; cursor: pointer; }
 .link-btn:hover { background: none; color: #e2c27a; }
 #btn-help2 { margin-top: 0; }
+/* side panels fold away (16-layout.js) */
+#left.folded, #right.folded { display: none; }
+.splitter.folded { cursor: default; width: 18px; }
+.splitter.folded::after { display: none; }
+.splitter .fold-btn { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 16px; height: 34px; padding: 0;
+  font-size: 13px; line-height: 1; border: 1px solid #4a4030; border-radius: 3px; background: #24201a; color: #c7a35a; z-index: 7; cursor: pointer; }
+.splitter .fold-btn:hover { background: #3a3122; color: #e2c27a; }

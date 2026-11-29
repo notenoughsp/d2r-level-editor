@@ -34,7 +34,7 @@ function textSprite(text, color) {
 function buildGameObjects() {
   scene.remove(gameRoot);
   gameRoot = new THREE.Group();
-  gameRoot.visible = $("#show-objs").checked;
+  gameRoot.visible = $("#show-objs").checked && !gameLook.on;  // the game look hides the markers
   scene.add(gameRoot);
   if (!gameObjects) return;
   gameObjects.objects.forEach((ob, i) => {

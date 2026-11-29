@@ -550,7 +550,7 @@ function updateFx() {
     let top = p;
     while (top.parent) top = top.parent;
     if (top !== scene) { fxSystems.delete(p); p.geometry.dispose(); p.material.dispose(); continue; }
-    p.visible = options.effects && showHelpers;
+    p.visible = options.effects && (showHelpers || gameLook.on);
     if (!p.visible) continue;
     const { kind, st } = p.userData.fx, a = p.geometry.attributes.position.array;
     const s = p.parent.scale, sx = 1 / (s.x || 1), sy = 1 / (s.y || 1), sz = 1 / (s.z || 1);
