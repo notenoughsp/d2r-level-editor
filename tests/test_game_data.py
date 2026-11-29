@@ -60,7 +60,7 @@ class GameData(unittest.TestCase):
     def test_models_keep_their_points_where_the_game_draws_them(self):
         import model_export  # noqa: PLC0415
         # a terrain whose Granny placement is its centre: applied, the ground lay beside the map
-        glb = model_export.convert(self.server.read_asset("data/hd/env/preset/act4/expansion/lavaE/terrain.model"))
+        glb = model_export.convert(self.server.read_asset("data/hd/env/preset/act4/expansion/lavae/terrain_lod0.model"))
         n = struct.unpack_from("<I", glb, 12)[0]
         j = json.loads(glb[20:20 + n])
         self.assertTrue(all("matrix" not in node for node in j["nodes"]))
