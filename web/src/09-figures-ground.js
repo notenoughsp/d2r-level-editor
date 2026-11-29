@@ -307,3 +307,34 @@ function focusSelection() {
   const fit = size / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   flyTo(box.getCenter(new THREE.Vector3()), Math.max(8, Math.min(fit * 1.2, 400)));
 }
+
+// HD objects: every part at its own transform inside the unit, the unit turned as its file says;
+// the places of its effects (fire) are kept for the game look
+const objectParts = new Map();
+async function loadObjectModel(path) {
+  if (!objectParts.has(path)) objectParts.set(path, fetch(api("objectparts", { path })).then((r) => r.json()).catch(() => null));
+  const info = await objectParts.get(path);
+  if (!info || !info.parts?.length) return null;
+  const unit = new THREE.Group();
+  if (info.rotation) unit.quaternion.set(info.rotation.x, info.rotation.y, info.rotation.z, info.rotation.w);
+  const place = (o, t) => {
+    if (t.position) o.position.set(t.position.x, t.position.y, t.position.z);
+    if (t.orientation) o.quaternion.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w);
+    if (t.scale) o.scale.set(t.scale.x, t.scale.y, t.scale.z);
+  };
+  const models = await Promise.all(info.parts.map((p) => loadModel(p.file)));
+  info.parts.forEach((p, k) => {
+    if (!models[k]) return;
+    const part = models[k].clone(true);
+    place(part, p);
+    unit.add(part);
+  });
+  unit.userData.figure = true;
+  unit.userData.fxPlaces = (info.fx || []).map((f) => {
+    const o = new THREE.Object3D();
+    place(o, f);
+    unit.add(o);  // follows the unit's turn
+    return { node: o, file: f.file };
+  });
+  return unit;
+}

@@ -318,17 +318,58 @@ async function loadBiomeMaterial(biome) {
     const layers = (b.terrainDataUltra || b.terrainDataHigh || {}).terrainLayers || [];
     biomeLayers = layers;
     if ($("#st-box").open) loadStampMasks();
-    const pick = layers.find((l) => /grass/i.test(l.name) && l.Albedo) || layers.find((l) => !/path|puddle|river/i.test(l.name) && l.Albedo) || layers[0];
+    // the ground layer: not the path layer (streets are mixed in below), grass or dirt where there is one
+    const pathIndex = (b.terrainDataUltra || b.terrainDataHigh || {}).pathEdgeIndex ?? -1;
+    const ground = layers.filter((l, i) => i !== pathIndex && l.Albedo);
+    const named = (rx) => ground.find((l) => rx.test(l.name) || rx.test(l.Albedo.split("/").pop()));
+    const pick = named(/grass/i) || named(/dirt|ground|mud|sand|soil/i) || ground.find((l) => !/path|puddle|river|cobble/i.test(l.name)) || ground[0] || layers[0];
     if (!pick || !pick.Albedo) return;
-    const tex = await new THREE.TextureLoader().loadAsync(api("texture", { path: pick.Albedo }));
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    const loadTex = async (path) => {
+      const t = await new THREE.TextureLoader().loadAsync(api("texture", { path }));
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      return t;
+    };
+    const tex = await loadTex(pick.Albedo);
     biomeMaterial = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd8d8d8 });
     biomeMaterial.userData.layer = pick.name;
+    // streets and trails: the biome's path layer on the floor tiles the game paints with it
+    const data = b.terrainDataUltra || b.terrainDataHigh || {};
+    const pathLayer = layers[data.pathEdgeIndex ?? -1];
+    if (pathLayer && pathLayer.Albedo && pathLayer !== pick && presetPath) {
+      const ground = await (await fetch(api("ground", { path: presetPath }))).json();
+      if (ground.width && ground.tiles.includes("1")) pathBlend(biomeMaterial, await loadTex(pathLayer.Albedo), ground);
+    }
   } catch (e) {
     console.warn("biome texture", e);
   }
+}
+// The path layer is mixed in through a mask of one texel per tile; linear filtering softens the
+// edges over about a tile, close to the game's blended tile masks.
+function pathBlend(mat, pathTex, ground) {
+  const { width: w, height: h, tiles } = ground;
+  const px = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) px[i] = tiles[i] === "1" ? 255 : 0;
+  const mask = new THREE.DataTexture(px, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  mask.magFilter = mask.minFilter = THREE.LinearFilter;
+  mask.flipY = false;
+  mask.needsUpdate = true;
+  mat.userData.layer += " + " + "path";
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.pathMap = { value: pathTex };
+    sh.uniforms.pathMask = { value: mask };
+    sh.uniforms.maskScale = { value: new THREE.Vector2(TERRAIN_REPEAT / (10 * w), TERRAIN_REPEAT / (10 * h)) };
+    sh.fragmentShader = "uniform sampler2D pathMap;\nuniform sampler2D pathMask;\nuniform vec2 maskScale;\n" +
+      sh.fragmentShader.replace("#include <map_fragment>", `
+#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  float pathW = smoothstep( 0.25, 0.75, texture2D( pathMask, vMapUv * maskScale ).r );
+  sampledDiffuseColor = mix( sampledDiffuseColor, texture2D( pathMap, vMapUv ), pathW );
+  diffuseColor *= sampledDiffuseColor;
+#endif`);
+  };
+  mat.customProgramCacheKey = () => "pathBlend";
 }
 // ---------- replace a map by a copy of another one of the same size ----------
 async function fillReplaceList(path) {

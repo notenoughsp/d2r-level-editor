@@ -166,9 +166,20 @@ class GLB:
 
 
 def convert(data):
+    return convert_many([data])
+
+
+def convert_many(datas):
+    """One GLB with the meshes of several Granny files (parts of one object, drawn together)."""
+    glb = GLB()
+    for data in datas:
+        add_granny(glb, data)
+    return glb.finish()
+
+
+def add_granny(glb, data):
     g = Granny(data)
     root = g.root()
-    glb = GLB()
     mesh_index = {}
     for mesh in root.get("Meshes") or []:
         vd = mesh.get("PrimaryVertexData")
@@ -219,7 +230,6 @@ def convert(data):
         if id(mesh) in mesh_index and id(mesh) not in placed:
             glb.j["nodes"].append({"name": mesh.get("Name"), "mesh": mesh_index[id(mesh)]})
             glb.j["scenes"][0]["nodes"].append(len(glb.j["nodes"]) - 1)
-    return glb.finish()
 
 
 if __name__ == "__main__":

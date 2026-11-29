@@ -68,6 +68,21 @@ class GameData(unittest.TestCase):
         self.assertGreater(lo[0], 0)  # points in map coordinates, from about 21 to 253
         self.assertLess(lo[0], 40)
 
+    def test_game_objects_find_their_hd_model_and_parts(self):
+        s = self.server
+        rows = {r["Class"]: int(r["*ID"]) for r in s._excel("objects") if r.get("*ID", "").isdigit()}
+        self.assertEqual(s.hd_object_paths()[rows["ETownTorch"]], "data/hd/objects/braziers/e_town_torch.json")
+        parts = s.object_parts("data/hd/objects/braziers/e_town_torch.json")
+        torso = next(p for p in parts["parts"] if p["file"].endswith("/torso.model"))
+        self.assertEqual(torso["position"], {"x": -1.0, "y": 0.0, "z": -1.0})  # parts sit apart from the unit's origin
+        self.assertTrue(parts["fx"] and parts["fx"][0]["position"]["y"] > 5)  # the fire on top of the torch
+
+    def test_monsters_with_other_curve_formats_load(self):
+        for ref in ("duriel", "diablo"):  # DaK8uC8u and D3I1K32fC32f animation curves
+            data = self.server.character_glb(ref, 1, ["neutral"])
+            n = struct.unpack_from("<I", data, 12)[0]
+            self.assertIn("neutral", json.loads(data[20:20 + n])["extras"]["animations"])
+
     def test_check_runs(self):
         self.assertIn("problems", self.server.project_check())
 

@@ -502,6 +502,96 @@ def preset_info(preset_path):
 _object_names = {}
 
 
+_tile_masks = None
+
+
+def ground_paths(preset_path):
+    """Floor tiles the game paints with the biome's path layer (cobblestone streets, trails): tile_masks.json
+    lists per tile set (DT1) the floor tiles that are paths (sequence = sub index, style = main index or
+    -1 for any). A floor tile belongs to the DT1 of the map's tile files that holds its (main, sub) key.
+    Returns the map size in tiles and one character per tile ("1" path, "0" not), rows from the top."""
+    global _tile_masks
+    from ds1 import DS1
+    from dt1 import DT1
+    if _tile_masks is None:
+        raw = json.loads(read_asset("data/hd/env/tilemasks/tile_masks.json")).get("path_masks", {})
+        _tile_masks = {k.replace("\\", "/").lower(): v for k, v in raw.items()}
+    d = DS1(read_asset(ds1_for_preset(preset_path)))
+    owner = {}
+    for f in d.files:
+        f = f.replace("\\", "/").lower().lstrip("/").removeprefix("d2/").replace(".tg1", ".dt1")
+        if f in _tile_masks and known_file(f):
+            for t in DT1(read_asset(f)).tiles:
+                if t["orientation"] == 0:
+                    owner.setdefault((t["main"], t["sub"]), f)
+    out = []
+    for y in range(d.height):
+        for x in range(d.width):
+            hit = "0"
+            for layer in range(d.floor_layers):
+                v = d.cell("floor", layer, x, y)
+                key = ((v >> 20) & 63, (v >> 8) & 63)
+                if v and any(e.get("sequence") == key[1] and e.get("style") in (-1, key[0])
+                             for e in _tile_masks.get(owner.get(key), [])):
+                    hit = "1"
+            out.append(hit)
+    return {"width": d.width, "height": d.height, "tiles": "".join(out)}
+
+
+def object_parts(path):
+    """The parts of an HD object (data/hd/objects/...json) as the game puts them together: every entity
+    with a model, at its own transform (bases, banners and lids sit apart from the unit's origin), the
+    unit's turn (UnitRootComponent.rotationOverride) and the places of its effects (fire, smoke).
+    One model per part name (lit, med and hvy variants of a part: the first one that exists)."""
+    key = path.replace("\\", "/").lower()
+    if not re.fullmatch(r"data/hd/objects/[a-z0-9_./-]+\.json", key) or ".." in key.split("/"):
+        raise ValueError(f"bad object path {path}")
+    doc = json.loads(read_asset(key))
+    out = {"rotation": None, "parts": [], "fx": []}
+    seen = set()
+    for e in doc.get("entities", []):
+        comps = {c.get("type"): c for c in e.get("components", [])}
+        root = comps.get("UnitRootComponent")
+        if root and root.get("rotationOverride") and not root.get("doNotInheritRotation"):
+            out["rotation"] = root["rotationOverride"]
+        tf = comps.get("TransformDefinitionComponent") or {}
+        place = {k: tf.get(k) for k in ("position", "orientation", "scale") if tf.get(k)}
+        md = comps.get("ModelDefinitionComponent")
+        if md and md.get("filename"):
+            f = md["filename"].lower()
+            part = (comps.get("UnitPartComponent") or {}).get("part") or e.get("name")
+            if part in seen or f.startswith("data/hd/vfx/"):
+                continue
+            try:
+                model_file(f, 1)
+            except FileNotFoundError:
+                continue
+            seen.add(part)
+            out["parts"].append({"file": f, **place})
+        if comps.get("VfxDefinitionComponent"):
+            out["fx"].append({"file": comps["VfxDefinitionComponent"].get("filename", ""), **place})
+    return out
+
+
+_hd_objects = None
+
+
+def hd_object_paths():
+    """The HD unit file of every object class id (objects.txt *ID): data/hd/objects/objects.json lists one
+    entry per id, in id order (names repeat, so the pairs are read in order), each with its folder.
+    None for rows without a model of their own (dummy)."""
+    global _hd_objects
+    if _hd_objects is None:
+        pairs = json.loads(read_asset("data/hd/objects/objects.json"), object_pairs_hook=lambda kv: kv)
+        out = []
+        for name, v in pairs:
+            folder = dict(v).get("asset_path", "") if isinstance(v, list) else ""
+            path = f"data/hd/objects/{folder}/{name}.json".lower()
+            out.append(path if folder and folder != "dummy" and known_file(path) else None)
+        _hd_objects = out
+    return _hd_objects
+
+
 def object_catalog(act):
     """Names of DS1 object ids for one act (act is the DS1 act field, 0-based):
     type 1 = row index among monpreset.txt rows of the act, type 2 = objpreset.txt Index -> objects.txt."""
@@ -513,7 +603,12 @@ def object_catalog(act):
     def label(cls):
         name = classes.get(cls)
         return cls if not name or name.lower() in ("dummy", cls.lower()) else f"{cls} ({name})"
-    obj = [{"id": int(r["Index"]), "name": label(r.get("ObjectClass", ""))}
+    rows = {r.get("Class"): int(r["*ID"]) for r in _excel("objects") if r.get("*ID", "").isdigit()}  # the class id
+    hd = hd_object_paths()
+    def hd_of(cls):
+        i = rows.get(cls)
+        return hd[i] if i is not None and i < len(hd) else None
+    obj = [{"id": int(r["Index"]), "name": label(r.get("ObjectClass", "")), "hd": hd_of(r.get("ObjectClass", ""))}
            for r in _excel("objpreset") if r.get("Act") == act_no and r.get("Index", "").isdigit()]
     _object_names[act] = {"npc": npc, "obj": sorted(obj, key=lambda o: o["id"])}
     return _object_names[act]
@@ -526,7 +621,9 @@ def objects_payload(ds1_path):
     nname = {e["id"]: e["name"] for e in cat["npc"]}
     oname = {e["id"]: e["name"] for e in cat["obj"]}
     path_at = {(p["x"], p["y"]): [n[:2] for n in p["nodes"]] for p in o.paths}
+    ohd = {e["id"]: e.get("hd") for e in cat["obj"]}
     objs = [{**ob, "name": (nname if ob["type"] == 1 else oname).get(ob["id"], f"#{ob['id']}"),
+             "hd": ohd.get(ob["id"]) if ob["type"] == 2 else None,
              "path": path_at.get((ob["x"], ob["y"]), []) if ob["type"] == 1 else []} for ob in o.objects]
     return {"editable": o.editable, "act": d.act, "objects": objs, "catalog": cat}
 
@@ -756,7 +853,7 @@ def character_path(ref):
     raise FileNotFoundError(ref)
 
 
-def character_glb(ref, lod=1):
+def character_glb(ref, lod=1, wanted=None):
     """A character as GLB with skeleton, skinning and its animations (tools/anim_export.py)."""
     import anim_export
     path = character_path(ref)
@@ -768,23 +865,31 @@ def character_glb(ref, lod=1):
     for m in deps.get("models", []):
         p = (m.get("path") or "").lower()
         slot = p.rsplit("/", 1)[-1].split("_")[0].split(".")[0]
-        if not p or slot in slots:
+        if not p or slot in slots or p.startswith("data/hd/vfx/"):  # effect meshes come with their effects
             continue
         try:
             models.append(read_asset(model_file(p, lod)))
             slots.add(slot)
         except FileNotFoundError:
             continue
-    skels = [s["path"] for s in deps.get("skeletons", []) if s.get("path")]
-    if not models or not skels:
-        raise FileNotFoundError(f"{path}: no model or skeleton")
+    skels = [s["path"] for s in deps.get("skeletons", []) if s.get("path") and known_file(s["path"].lower())]
+    if models and not skels:  # some objects have no skeleton: their parts as they are
+        return static_glb(models)
+    if not models:
+        raise FileNotFoundError(f"{path}: no model")
     # animations next to the character, or next to the skeleton it shares (rogue1 uses navi's)
     anims = None
     for folder in (path[:-len(".json")], skels[0].lower().rsplit("/skeleton/", 1)[0]):
         if known_file(f"{folder}/animation/combined.animations"):
             anims = read_asset(f"{folder}/animation/combined.animations")
             break
-    return anim_export.build(models, read_asset(skels[0]), anims)
+    return anim_export.build(models, read_asset(skels[0]), anims, wanted)
+
+
+def static_glb(models_raw):
+    """One GLB of several models without skeleton (their meshes side by side, as the game draws them)."""
+    import model_export
+    return model_export.convert_many(models_raw)
 
 
 def write_project(path, data):
@@ -1649,7 +1754,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(400, {"error": str(e)})
             elif u.path == "/api/character":
                 ref, lod = q["ref"], int(q.get("lod", "1"))
-                self.send(200, cached("char", f"{ref}|{lod}|3", lambda: character_glb(ref, lod), "glb"), "model/gltf-binary")
+                wanted = [a for a in q.get("anims", "").split(",") if a] or None  # only these animations (players have hundreds)
+                self.send(200, cached("char", f"{ref}|{lod}|4|{','.join(wanted or [])}", lambda: character_glb(ref, lod, wanted), "glb"),
+                          "model/gltf-binary")
             elif u.path == "/api/thumb":
                 f = thumb_file(q["path"])
                 if f.exists():
@@ -1732,6 +1839,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(200, {"time": os.path.getmtime(f), "doc": json.loads(f.read_text(encoding="utf-8"))})
                 else:
                     self.send(200, {})
+            elif u.path == "/api/objectparts":
+                self.send(200, object_parts(q["path"]))
+            elif u.path == "/api/ground":
+                try:
+                    self.send(200, ground_paths(q["path"]))
+                except FileNotFoundError:
+                    self.send(200, {"width": 0, "height": 0, "tiles": ""})
             elif u.path == "/api/objects":
                 self.send(200, objects_payload(ds1_for_preset(q["path"])))
             elif u.path == "/api/sd":

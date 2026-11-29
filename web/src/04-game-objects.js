@@ -34,7 +34,7 @@ function textSprite(text, color) {
 function buildGameObjects() {
   scene.remove(gameRoot);
   gameRoot = new THREE.Group();
-  gameRoot.visible = $("#show-objs").checked && !gameLook.on;  // the game look hides the markers
+  gameRoot.visible = $("#show-objs").checked || gameLook.on;  // the game look shows the models, not the markers
   scene.add(gameRoot);
   if (!gameObjects) return;
   gameObjects.objects.forEach((ob, i) => {
@@ -61,6 +61,19 @@ function buildGameObjects() {
         m.material.transparent = true;
         g.userData.baseMat = m.material;
         if (gameSel === g) { m.material = selMaterial; markFigure(g); }
+      });
+    }
+    if (ob.type === 2 && ob.hd && options.figures) {
+      // the object's own HD model (data/hd/objects/objects.json), put together from its parts
+      loadObjectModel(ob.hd).then((model) => {
+        if (!model || !g.parent) return;
+        g.add(model);
+        g.userData.fxPlaces = model.userData.fxPlaces;
+        m.material = m.material.clone();
+        m.material.opacity = 0.2;
+        m.material.transparent = true;
+        g.userData.baseMat = m.material;
+        if (gameSel === g) m.material = selMaterial;
       });
     }
     const label = textSprite(ob.name, ob.type === 1 ? "#ff9a80" : "#8ff0e6");

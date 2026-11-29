@@ -6,7 +6,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
-import { initI18n, locale, tr } from "./i18n.js?v=58";
+import { initI18n, locale, tr } from "./i18n.js?v=61";
 
 initI18n();
 const $ = (s) => document.querySelector(s);
@@ -101,13 +101,14 @@ renderer.setAnimationLoop(() => {
   orbit.update();
   for (const b of selectionBoxes) b.update();
   keepMarkersUnscaled();
-  renderer.render(scene, camera);
+  renderView();  // with glow in the game look (17-game-look.js)
   updateFx();
   updateMixers();
   updateMapLights();
   updateGameLook();
   updateFlight(frameDt);
   updateCameraAnim(frameDt);
+  updateWalk(frameDt);
   if (gameSelBox) gameSelBox.update();
   updateLightRadius();
   syncTileGrid();

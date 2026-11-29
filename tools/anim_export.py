@@ -97,6 +97,17 @@ def curve(cd, kind):
     if name.startswith("D4n"):
         n = len(kc) // 4
         return kc[:n] / cd["OneOverKnotScale"], quats(kc, n, cd["ScaleOffsetTableEntries"], 16 if u16 else 8)
+    if name == "D3I1K32fC32f":  # float knots, one float control per knot spread over 3 values
+        kc = raw(cd["KnotsControls"], "<f4")
+        n = len(kc) // 2
+        sc, of = np.array(cd["ControlScales"], np.float64), np.array(cd["ControlOffsets"], np.float64)
+        return kc[:n], kc[n:2 * n, None] * sc[None, :] + of[None, :]
+    if name.startswith("Da") and "ControlScaleOffsets" in cd:  # DaK8uC8u, DaK16uC16u: any dimension
+        so = raw(cd["ControlScaleOffsets"], "<f4").astype(np.float64)
+        dim = len(so) // 2  # the scales of all dimensions, then their offsets
+        n = len(kc) // (1 + dim)
+        times = kc[:n] / trunc_scale(cd["OneOverKnotScaleTrunc"])
+        return times, kc[n:n + n * dim].reshape(n, dim) * so[None, :dim] + so[None, dim:]
     per = 1 if ("I1" in name) else 3
     n = len(kc) // (1 + per)
     times = kc[:n] / trunc_scale(cd["OneOverKnotScaleTrunc"])
