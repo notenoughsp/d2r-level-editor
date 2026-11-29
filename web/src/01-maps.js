@@ -366,6 +366,24 @@ $("#sd-view").addEventListener("dblclick", (e) => {
 
 function terrainObject(m) {
   const t = m.clone(true);
+  // A terrain mesh keeps its points in map coordinates already (from about 0 to the map size), but
+  // the model also carries its centre as the mesh position: applied on top, the ground lay beside
+  // the map, and where it belongs there was none. The game draws it at the points themselves. The
+  // centre sits on the mesh or on a node above it, so every node inside the model is reset.
+  let absolute = true;
+  t.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox;
+    if (!b || b.min.x < -1 || b.min.z < -1) absolute = false;
+  });
+  if (absolute) {
+    t.traverse((o) => {  // the entity's own transform is on the group the terrain goes into
+      o.position.set(0, 0, 0);
+      o.quaternion.identity();
+      o.scale.set(1, 1, 1);
+    });
+  }
   t.updateMatrixWorld(true);
   const v = new THREE.Vector3();
   t.traverse((o) => {
