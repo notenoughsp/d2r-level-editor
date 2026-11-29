@@ -57,6 +57,17 @@ class GameData(unittest.TestCase):
         self.assertIn("neutral", j["extras"]["animations"])
         self.assertEqual(len(j["skins"]), 1)
 
+    def test_models_keep_their_points_where_the_game_draws_them(self):
+        import model_export  # noqa: PLC0415
+        # a terrain whose Granny placement is its centre: applied, the ground lay beside the map
+        glb = model_export.convert(self.server.read_asset("data/hd/env/preset/act4/expansion/lavaE/terrain.model"))
+        n = struct.unpack_from("<I", glb, 12)[0]
+        j = json.loads(glb[20:20 + n])
+        self.assertTrue(all("matrix" not in node for node in j["nodes"]))
+        lo = j["accessors"][j["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]["min"]
+        self.assertGreater(lo[0], 0)  # points in map coordinates, from about 21 to 253
+        self.assertLess(lo[0], 40)
+
     def test_check_runs(self):
         self.assertIn("problems", self.server.project_check())
 
