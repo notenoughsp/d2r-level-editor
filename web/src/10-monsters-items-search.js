@@ -1,6 +1,8 @@
 // ---------- own monsters (NPCs tab): look, name, level, life and loot of a game monster ----------
 let monData = null, monSel = -1;
+let monDirty = false;  // edits not saved yet: opening the tab again must not drop them
 async function loadMonsters() {
+  if (monData && monDirty) return;
   monData = await (await fetch(api("monsters"))).json();
   $("#mon-ids").innerHTML = monData.ids.map((m) => `<option value="${m}">`).join("");
   renderMonsters();
@@ -46,6 +48,7 @@ function selectMonster(i) {
 }
 function formToMonster() {
   if (monSel < 0) return;
+  monDirty = true;
   const m = monData.monsters[monSel];
   m.name = $("#mon-name").value;
   const before = m.look;
@@ -61,15 +64,18 @@ $("#mon-look").addEventListener("change", () => previewMonster($("#mon-look").va
 $("#mon-new").addEventListener("click", () => {
   if (!monData) return;
   monData.monsters.push({ name: tr("New monster"), look: "zombie1", tc: "zombie1", level: [10, 40, 70], hp: 100 });
+  monDirty = true;
   selectMonster(monData.monsters.length - 1);
   previewMonster("zombie1");
 });
-$("#mon-remove").addEventListener("click", () => { if (monSel < 0) return; monData.monsters[monSel].removed = true; monSel = -1; renderMonsters(); });
+$("#mon-remove").addEventListener("click", () => { if (monSel < 0) return; monData.monsters[monSel].removed = true; monDirty = true; monSel = -1; renderMonsters(); });
 $("#mon-save").addEventListener("click", async () => {
+  if (!monData) return;
   formToMonster();
   const r = await postJSON("monsters", {}, { monsters: monData.monsters });
   if (!r.ok) return setStatus(tr("Monsters not saved: {0}").replace("{0}", r.data.error));
-  monData.monsters = r.data.monsters;
+  monData.monsters = r.data.monsters;  // same order (removed monsters stay as hidden entries)
+  monDirty = false;
   renderMonsters();
   setStatus(tr("Monsters saved; place them with Add game object (NPC / monster), then export"));
   if (presetPath) loadGameObjects();  // the add list gets them
@@ -235,10 +241,13 @@ async function searchAll(q) {
       flyTo(g.position);
     } });
   });
-  for (const k of await (await fetch(api("kits"))).json()) if (matches(k.name, ql)) out.push({ kind: "Kit", label: k.name, run: () => placeKit(k.name) });
+  let kits = [];
+  try { kits = await (await fetch(api("kits"))).json(); } catch { /* the other results still show */ }
+  for (const k of kits) if (matches(k.name, ql)) out.push({ kind: "Kit", label: k.name, run: () => placeKit(k.name) });
   for (const [, items] of OPTION_FORM) for (const [key, label] of items) if (matches(`${tr(label)} ${label}`, ql)) out.push({ kind: "Option", label: tr(label), run: () => { renderOptions(); $("#options-dialog").classList.remove("hidden"); $(`[data-opt="${key}"]`)?.focus(); } });
-  const models = await (await fetch(api("models", { q: ql, limit: 25 }))).json();
-  for (const m of models.items) out.push({ kind: "Model", label: m.replace("data/hd/", ""), run: () => { document.querySelector('.tab[data-tab="models"]').click(); previewPath = m; showPreview(m); } });
+  let models = { items: [] };
+  try { models = await (await fetch(api("models", { q: ql, limit: 25 }))).json(); } catch { /* the other results still show */ }
+  for (const m of models.items || []) out.push({ kind: "Model", label: m.replace("data/hd/", ""), run: () => { document.querySelector('.tab[data-tab="models"]').click(); previewPath = m; showPreview(m); } });
   return out.slice(0, 60);
 }
 let paletteToken = 0, paletteItems = [], paletteSel = 0;
@@ -295,8 +304,10 @@ $("#palette").addEventListener("click", (e) => { if (e.target.id === "palette") 
 $("#btn-search").addEventListener("click", openPalette);
 
 // ---------- changes of this map against the game's original, each one can be undone ----------
+let changesFor = null;  // the map the list of changes was made for
 async function openChanges() {
   if (!doc || !presetPath) return;
+  changesFor = presetPath;
   let orig;
   try { orig = await (await fetch(api("preset", { path: presetPath, original: 1 }))).json(); } catch { orig = null; }
   const box = $("#changes-body");
@@ -326,6 +337,7 @@ async function openChanges() {
     n.addEventListener("click", () => { const o = entityObjects.get((cur || old).id); if (o) { select([o]); orbit.target.copy(o.position); } });
     const b = Object.assign(document.createElement("button"), { textContent: tr("Undo") });
     b.addEventListener("click", async () => {
+      if (presetPath !== changesFor) return setStatus(tr("These changes belong to another map: open the list again"));
       beginEdit();
       const id = (cur || old).id;
       const o = entityObjects.get(id);

@@ -56,11 +56,12 @@ function buildGameObjects() {
         fig.position.y -= box.min.y - g.position.y;
         label.position.y = (box.max.y - box.min.y) + 1.5;  // the name above the head
         if (ob.path && ob.path.length) startWalker(g, fig, label, ob);
-        m.material = m.material.clone();
-        m.material.opacity = 0.25;
-        m.material.transparent = true;
-        g.userData.baseMat = m.material;
-        if (gameSel === g) { m.material = selMaterial; markFigure(g); }
+        const base = (g.userData.baseMat || (ob.type === 1 ? npcMaterial : objMaterial)).clone();  // not the selection colour (selected while loading)
+        base.opacity = 0.25;
+        base.transparent = true;
+        g.userData.baseMat = base;
+        m.material = gameSel === g ? selMaterial : base;
+        if (gameSel === g) markFigure(g);
       });
     }
     if (ob.type === 2 && ob.hd && options.figures) {
@@ -69,11 +70,13 @@ function buildGameObjects() {
         if (!model || !g.parent) return;
         g.add(model);
         g.userData.fxPlaces = model.userData.fxPlaces;
-        m.material = m.material.clone();
-        m.material.opacity = 0.2;
-        m.material.transparent = true;
-        g.userData.baseMat = m.material;
-        if (gameSel === g) m.material = selMaterial;
+        if (!model.userData.hasParts) return;  // only effects: the marker stays as it is
+        // from the marker's own material: selected while loading, it shows the selection colour
+        const base = (g.userData.baseMat || (ob.type === 1 ? npcMaterial : objMaterial)).clone();
+        base.opacity = 0.2;
+        base.transparent = true;
+        g.userData.baseMat = base;
+        m.material = gameSel === g ? selMaterial : base;
       });
     }
     const label = textSprite(ob.name, ob.type === 1 ? "#ff9a80" : "#8ff0e6");
@@ -90,18 +93,24 @@ function buildGameObjects() {
 }
 
 async function loadGameObjects() {
+  if (gameSel) selectGameObject(null);  // its group belongs to the objects that are replaced now
   gameObjects = null;
+  const path = presetPath;
+  let loaded = null;
   try {
-    const res = await fetch(api("objects", { path: presetPath }));
-    if (res.ok) gameObjects = await res.json();
+    const res = await fetch(api("objects", { path }));
+    if (res.ok) loaded = await res.json();
   } catch { /* no ds1 */ }
+  if (path !== presetPath) return;  // another map was opened meanwhile: it loads its own
+  gameObjects = loaded;
   buildGameObjects();
   restoreAddObject();
 }
 
 function selectGameObject(g) {
   select([]);
-  if (gameSel) gameSel.userData.mesh.material = gameSel.userData.baseMat || (gameObjects.objects[gameSel.userData.gameIndex].type === 1 ? npcMaterial : objMaterial);
+  // (gameObjects is null while a map's objects load)
+  if (gameSel) gameSel.userData.mesh.material = gameSel.userData.baseMat || (gameObjects?.objects[gameSel.userData.gameIndex]?.type === 1 ? npcMaterial : objMaterial);
   markFigure(g);
   gameSel = g;
   if (g) {
@@ -217,6 +226,10 @@ async function transformSelection(fn, label) {
 
 const downRay = new THREE.Raycaster();
 function groundHeight(x, z) {
+  // the terrain's height grid answers at once; the ray onto every terrain mesh is the fallback
+  // (it runs on every mouse move for the cursor height, and once per copy when pasting or scattering)
+  const y = heightAt(x, z);
+  if (y !== null) return y;
   const terrains = [];
   root.traverse((o) => { if (o.userData.terrain) terrains.push(o); });
   downRay.set(new THREE.Vector3(x, 1000, z), new THREE.Vector3(0, -1, 0));
@@ -249,7 +262,7 @@ function copySelection() {
 }
 async function paste(fromKit = null, inPlace = false) {
   const clip = fromKit || stored("d2r-clipboard", null);
-  if (!clip || !doc) return setStatus("The clipboard is empty");
+  if (!clip || !doc || !Array.isArray(clip.items) || !Array.isArray(clip.anchor)) return setStatus("The clipboard is empty");
   beginEdit();
   const target = cursorGround ? cursorGround.clone() : orbit.target.clone();
   const step = +$("#snap-t").value || 0.5;
@@ -261,10 +274,10 @@ async function paste(fromKit = null, inPlace = false) {
     const ent = JSON.parse(JSON.stringify(src));
     ent.id = newId();
     ent.name = copyName(src.name);
-    const t = comp(ent, "TransformDefinitionComponent");
-    if (t) {
-      t.position.x += dx;
-      t.position.z += dz;
+    const p = entityPosition(ent);  // also objects placed by a transform variation
+    if (p) {
+      p.x += dx;
+      p.z += dz;
     }
     const md = comp(ent, "ModelDefinitionComponent");
     if (md && md.filename) addDependency(md.filename);

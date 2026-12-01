@@ -85,10 +85,11 @@ def read_asset(vpath, original=False):
 
 def ds1_for_preset(preset_path):
     """HD preset data/hd/env/preset/<x>.json -> legacy data/global/tiles/<x>.ds1"""
-    key = preset_path.replace("\\", "/").lower()
+    try:
+        key = preset_key(preset_path)  # no ".." or other ways out of the project when the DS1 is written
+    except ValueError:
+        raise FileNotFoundError(preset_path) from None
     m = re.match(r"data/hd/env/preset/(.+)\.json$", key)
-    if not m:
-        raise FileNotFoundError(preset_path)
     ds1 = f"data/global/tiles/{m.group(1)}.ds1"
     if ds1 not in names and not (PROJECT / ds1).exists():
         raise FileNotFoundError(ds1)
@@ -129,6 +130,16 @@ def list_of_objects(value, what):
     return value
 
 
+def whole_number(value, default, what):
+    """A whole number from a request field (empty: the default), or a clear error naming the field."""
+    if value is None or value == "":
+        return default
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        raise ValueError(f"{what}: a number is expected, not {value!r}") from None
+
+
 def save_items(items):
     """Own unique items: rows in uniqueitems.txt (both table sets) and their names."""
     list_of_objects(items, "items")
@@ -153,10 +164,12 @@ def save_items(items):
                 continue
             if pc not in props:
                 raise ValueError(f"{name}: unknown property {pc}")
-            lo, hi = int(p.get("min") or 0), int(p.get("max") or p.get("min") or 0)
+            lo = whole_number(p.get("min"), 0, f"{name}: {pc} min")
+            hi = whole_number(p.get("max"), lo, f"{name}: {pc} max")
             plist.append({"prop": pc, "par": str(p.get("par", "")).strip()[:20], "min": min(lo, hi), "max": max(lo, hi)})
-        clean.append({"key": key, "name": name, "code": code, "lvl": max(1, min(99, int(it.get("lvl") or 1))),
-                      "lvlreq": max(1, min(99, int(it.get("lvlreq") or 1))), "rarity": max(1, min(100, int(it.get("rarity") or 1))),
+        clean.append({"key": key, "name": name, "code": code, "lvl": max(1, min(99, whole_number(it.get("lvl"), 1, f"{name}: level"))),
+                      "lvlreq": max(1, min(99, whole_number(it.get("lvlreq"), 1, f"{name}: required level"))),
+                      "rarity": max(1, min(100, whole_number(it.get("rarity"), 1, f"{name}: rarity"))),
                       "props": plist})
     for bank in UNIQUE_BANKS:
         try:
@@ -234,9 +247,11 @@ def save_monsters(monsters):
         while mid in used or (mid in old and mid != m.get("id")) or mid in known:
             mid, k = f"{base}{k}", k + 1
         used.add(mid)
-        level = [max(1, min(99, int(v))) for v in (m.get("level") or [10, 40, 70])][:3]
+        levels = m.get("level") if isinstance(m.get("level"), list) else [10, 40, 70]
+        level = [max(1, min(99, whole_number(v, 1, f"{name}: level"))) for v in levels][:3]
+        level += [level[-1] if level else 1] * (3 - len(level))  # normal, nightmare, hell
         clean.append({"id": mid, "name": name, "look": look, "tc": tc, "level": level,
-                      "hp": max(10, min(5000, int(m.get("hp", 100)))), "removed": bool(m.get("removed"))})
+                      "hp": max(10, min(5000, whole_number(m.get("hp"), 100, f"{name}: life"))), "removed": bool(m.get("removed"))})
     for mid, m in old.items():
         if mid not in used:
             clean.append({**m, "removed": True})
@@ -288,8 +303,10 @@ def save_npcs(npcs):
         text = "\n".join(str(n.get("text", "")).replace("\r", "").split("\n")[:6])[:600]
         entry = {"id": nid, "name": name, "look": look, "role": role, "trade_like": trade_like,
                  "text": text, "removed": bool(n.get("removed"))}
-        stages = [{"stage": int(st["stage"]), "text": "\n".join(str(st["text"]).replace("\r", "").split("\n")[:8])[:900]}
-                  for st in n.get("stages", []) if str(st.get("text", "")).strip()]
+        stages = [{"stage": max(0, whole_number(st.get("stage"), 0, f"{name}: quest stage")),
+                   "text": "\n".join(str(st.get("text", "")).replace("\r", "").split("\n")[:8])[:900]}
+                  for st in (n.get("stages") if isinstance(n.get("stages"), list) else [])
+                  if isinstance(st, dict) and str(st.get("text", "")).strip()]
         if stages:  # texts by quest stage (set by tools, not in the editor's NPC form)
             entry["stages"] = stages
         clean.append(entry)
@@ -352,10 +369,30 @@ def replace_preset(target, source):
             "backup": str(backup) if backup.exists() else None}
 
 
+def game_ds1(ds1_path):
+    """The game's own DS1 of a map, or None for a map that exists only in the project (New map)."""
+    try:
+        return read_asset(ds1_path, original=True)
+    except FileNotFoundError:
+        return None
+
+
+def base_ds1(ds1_path):
+    """What collision "reset" goes back to: the game's DS1, or for a project-only map a copy of its
+    DS1 kept from before its first collision edit (editor_state/ds1_base)."""
+    game = game_ds1(ds1_path)
+    if game is not None:
+        return game
+    base = PROJECT.parent / "editor_state" / "ds1_base" / ds1_path
+    if not base.exists():
+        write_atomic(base, read_asset(ds1_path))
+    return base.read_bytes()
+
+
 def collision_payload(ds1_path):
     d = DS1(read_asset(ds1_path))
     grid = collision.compute(d, collision.tile_table(read_asset, d))
-    orig = DS1(read_asset(ds1_path, original=True))
+    orig = DS1(base_ds1(ds1_path))  # a project-only map: edited against its base copy
     changed = sorted({n for key, cells in d.layers.items()
                       for n, v in enumerate(cells) if v != (orig.layers.get(key) or [0] * len(cells))[n]})
     return {"ds1": ds1_path, "width": d.width, "height": d.height, "subtiles": [d.width * 5, d.height * 5],
@@ -386,11 +423,13 @@ def build_usage_index():
     and kept in the cache until the game is updated."""
     cache = CACHE / "usage_index.json"
     stamp = str(_build_info)
-    if cache.exists():
-        data = json.loads(cache.read_text(encoding="utf-8"))
-        if data.get("stamp") == stamp:
-            usage.update(state="ready", index=data["index"])
-            return
+    try:
+        data = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
+    except (OSError, ValueError):
+        data = {}  # a damaged cache file is built again
+    if data.get("stamp") == stamp and isinstance(data.get("index"), dict):
+        usage.update(state="ready", index=data["index"])
+        return
     presets = [k for k in names if k.startswith("data/hd/env/preset/") and k.endswith(".json")]
     usage.update(state="building", done=0, total=len(presets))
     idx = {}
@@ -413,10 +452,22 @@ def build_usage_index():
     usage.update(state="ready", index=idx)
 
 
+def _build_usage_safely():
+    try:
+        build_usage_index()
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        usage.update(state="error", error=str(e))  # the editor stops asking; the next search tries again
+
+
 def model_usage(model):
+    if usage["state"] == "error":
+        err = usage.get("error", "")
+        usage.update(state="idle")  # the next request builds again
+        return {"state": "error", "error": f"The search through the maps failed: {err}"}
     if usage["state"] == "idle":
         usage["state"] = "building"
-        threading.Thread(target=build_usage_index, daemon=True).start()
+        threading.Thread(target=_build_usage_safely, daemon=True).start()
     if usage["state"] != "ready":
         return {"state": "building", "done": usage["done"], "total": usage["total"]}
     key = model.lower()
@@ -452,12 +503,7 @@ def copy_into(targets, entities):
     list_of_objects(entities, "entities")
     if not isinstance(targets, list) or not all(isinstance(x, str) for x in targets):
         raise ValueError("targets: a list of map paths is expected.")
-    done = []
-    for t in targets:
-        key = t.replace("\\", "/").lower()
-        if not key.startswith("data/hd/env/preset/") or not known_file(key):
-            raise ValueError(f"unknown map {t}")
-        doc = json.loads(read_asset(key))
+    def add_copies(doc):
         ids = {e.get("id") for e in doc.get("entities", [])}
         deps = doc.setdefault("dependencies", {}).setdefault("models", [])
         for e in entities:
@@ -467,12 +513,29 @@ def copy_into(targets, entities):
                 if c["id"] not in ids:
                     break
             ids.add(c["id"])
-            doc["entities"].append(c)
+            doc.setdefault("entities", []).append(c)
             for comp in c.get("components", []):
                 fn = comp.get("filename") if comp.get("type") == "ModelDefinitionComponent" else None
                 if fn and not any(m.get("path", "").lower() == fn.lower() for m in deps):
                     deps.append({"path": fn})
+
+    done = []
+    for t in targets:
+        key = preset_key(t)
+        if not known_file(key):
+            raise ValueError(f"unknown map {t}")
+        doc = json.loads(read_asset(key))
+        add_copies(doc)
         write_project(key, json.dumps(doc, indent=1).encode())
+        # unsaved work of that map (a draft, e.g. in another tab) gets the copies too, or its next save drops them
+        draft = draft_file(key)
+        if draft.exists():
+            try:
+                ddoc = json.loads(draft.read_text(encoding="utf-8"))
+                add_copies(ddoc)
+                write_atomic(draft, json.dumps(ddoc).encode("utf-8"))
+            except ValueError:
+                pass  # a damaged draft stays as it is
         done.append(key)
     return {"maps": done}
 
@@ -560,15 +623,14 @@ def object_parts(path):
         if md and md.get("filename"):
             f = md["filename"].lower()
             part = (comps.get("UnitPartComponent") or {}).get("part") or e.get("name")
-            if part in seen or f.startswith("data/hd/vfx/"):
-                continue
-            try:
-                model_file(f, 1)
-            except FileNotFoundError:
-                continue
-            seen.add(part)
-            out["parts"].append({"file": f, **place})
-        if comps.get("VfxDefinitionComponent"):
+            if part not in seen and not f.startswith("data/hd/vfx/"):
+                try:
+                    model_file(f, 1)
+                    seen.add(part)
+                    out["parts"].append({"file": f, **place})
+                except FileNotFoundError:
+                    pass
+        if comps.get("VfxDefinitionComponent"):  # also on entities whose model was skipped
             out["fx"].append({"file": comps["VfxDefinitionComponent"].get("filename", ""), **place})
     return out
 
@@ -673,7 +735,10 @@ def edit_objects(ds1_path, new_objects):
                 paths.append({"x": x, "y": y, "nodes": [[a, b] + ([action] if per_node == 3 else []) for a, b in pts]})
     o.objects, o.paths = clean, paths
     d.tail = o.to_tail()
-    write_ds1_override(ds1_path, d.to_bytes())
+    data = d.to_bytes()
+    same = data == game_ds1(ds1_path)  # None (a project-only map) is never the same
+    # everything back as the game has it: no override (as edit_collision), so the export ships no copy
+    write_ds1_override(ds1_path, None if same else data)
     hist = collision_history.setdefault(ds1_path, [])
     hist.append(before)
     del hist[:-100]
@@ -701,12 +766,13 @@ def edit_collision(ds1_path, ops):
     d = DS1(read_asset(ds1_path))
     if d.to_bytes() != d.raw:
         raise ValueError("This DS1 file cannot be written back without loss; edit refused.")
-    d.original = DS1(read_asset(ds1_path, original=True))
+    game = game_ds1(ds1_path)
+    d.original = DS1(base_ds1(ds1_path))  # a project-only map (New map): its base copy
     collision.apply_ops(d, ops)
-    same = (d.tail == d.original.tail and d.floor_layers == d.original.floor_layers
+    same = (game is not None and d.tail == d.original.tail and d.floor_layers == d.original.floor_layers
             and all(cells == (d.original.layers.get(key) or [0] * len(cells)) for key, cells in d.layers.items()))
     # everything (tiles and game objects) back to the original: drop the override instead of
-    # shipping an identical file
+    # shipping an identical file; a project-only map keeps its file, it is the only one
     write_ds1_override(ds1_path, None if same else d.to_bytes())
     hist = collision_history.setdefault(ds1_path, [])
     hist.append(before)
@@ -758,13 +824,17 @@ def links_file(preset_path):
 
 def read_links(preset_path):
     f = links_file(preset_path)
-    return json.loads(f.read_text()) if f.exists() else {}
+    try:
+        data = json.loads(f.read_text()) if f.exists() else {}
+    except (OSError, ValueError):
+        data = {}  # a damaged links file: the map opens without links instead of failing
+    return data if isinstance(data, dict) else {}
 
 
 def write_links(preset_path, links):
-    f = links_file(preset_path)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(links, indent=1))
+    if not isinstance(links, dict):
+        raise ValueError("links: an object is expected")
+    write_atomic(links_file(preset_path), json.dumps(links, indent=1).encode("utf-8"))
 
 
 # Autosaved drafts of unsaved editor work, so a crash or closed tab loses nothing.
@@ -777,14 +847,22 @@ def draft_file(preset_path):
 test_state = {"running": False, "report": "", "started": 0.0, "mod": ""}
 
 
+_test_lock = threading.Lock()
+
+
 def start_ingame_test(name):
-    if test_state["running"]:
-        return {"error": "A test is already running."}
-    if game_running():
-        return {"error": "The game is running; close it first."}
-    export = export_mod(name)
-    # mark as running before the thread starts, so the first status poll cannot see a finished test
-    test_state.update(running=True, report="", started=time.time(), mod=name)
+    with _test_lock:  # two quick clicks: one test (the server answers requests in threads)
+        if test_state["running"]:
+            return {"error": "A test is already running."}
+        if game_running():
+            return {"error": "The game is running; close it first."}
+        # marked as running before the export and the thread, so the first status poll cannot see a finished test
+        test_state.update(running=True, report="", started=time.time(), mod=name)
+    try:
+        export = export_mod(name)
+    except Exception:
+        test_state["running"] = False
+        raise
 
     def worker():
         try:
@@ -840,12 +918,28 @@ def monster_base(mid):
     return _base_ids.get(mid.lower())
 
 
+_superunique_class = None
+
+
 def character_path(ref):
-    """A character JSON from its path or its monstats id (data/hd/character/<group>/<id>.json)."""
+    """A character JSON from its path, its monstats id (data/hd/character/<group>/<id>.json), a superunique
+    name of monpreset.txt ("The Cow King" -> its monstats class) or a place_<monster> placeholder
+    (place_fallen -> fallen1)."""
+    global _superunique_class
     ref = ref.replace("\\", "/").lower()
     if ref.endswith(".json") and known_file(ref):
         return ref
-    for name in (ref, monster_base(ref)):
+    if _superunique_class is None:
+        _superunique_class = {r.get("Superunique", "").lower(): r.get("Class", "").lower() for r in _excel("superuniques") if r.get("Class")}
+    ids = [ref]
+    if ref in _superunique_class:
+        ids.append(_superunique_class[ref])
+    if ref.startswith("place_"):
+        ids += [ref[6:], ref[6:] + "1"]
+    names = []
+    for i in ids:
+        names += [i, monster_base(i)]
+    for name in names:
         for g in CHARACTER_GROUPS:
             p = f"data/hd/character/{g}/{name}.json"
             if name and known_file(p):
@@ -975,12 +1069,17 @@ def write_atomic(p, data):
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_bytes(data)
-    try:
-        os.replace(tmp, p)
-    except PermissionError:  # Windows: the file is being read right now; it was written by another request
-        tmp.unlink(missing_ok=True)
-        if not p.exists():
-            raise
+    # Windows: a file that is open right now (another request reading it, a virus scanner, the
+    # search indexer) cannot be replaced; it is free again a moment later
+    for attempt in range(20):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if attempt == 19:
+                tmp.unlink(missing_ok=True)
+                raise  # the caller reports it: a save must never look done when it was not
+            time.sleep(0.05)
 
 
 def cached(kind, key, make, ext):
@@ -1281,7 +1380,11 @@ def harness_run(name, ini, moves, on_exit=None):
             (pdir / f).unlink(missing_ok=True)
         play_state["running"] = False
         if on_exit:
-            on_exit(log)
+            try:
+                on_exit(log)
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                act_test_state.update(running=False, report=f"FAIL the test log could not be read: {e}")
     threading.Thread(target=wait, daemon=True).start()
 
 
@@ -1302,7 +1405,11 @@ def play_here(path, x, z):
     export_mod(name, info_mod)
     tx, ty = int(x // 2), int(z // 2)  # subtiles in the map; the harness adds the level origin of this game
     play_state.update(running=True, message=f"{row['name']} at {tx},{ty}")
-    harness_run(name, f"runs=1\nplay=1\nvary_game_seed=0\nstart_level={lv}\nradius=8\nsettle_ticks=60\n", f"T {tx} {ty}\n")
+    try:
+        harness_run(name, f"runs=1\nplay=1\nvary_game_seed=0\nstart_level={lv}\nradius=8\nsettle_ticks=60\n", f"T {tx} {ty}\n")
+    except Exception:
+        play_state["running"] = False  # not started: a later try must not hear "the game is running"
+        raise
     return {"mod": name, "level": lv, "levelName": row["name"], "target": [tx, ty]}
 
 
@@ -1332,7 +1439,13 @@ def act_test():
             lines.append(f"{'PASS' if ok else 'FAIL'} {z['name']} (level {i})" + ("" if ok else f": arrived in {got[k] if k < len(got) else 'nothing'}"))
         act_test_state.update(running=False, report="\n".join(lines) or "FAIL no log")
     # god=1: the test character takes no damage, so a weak character can visit every area
-    harness_run(name, "runs=1\nvary_game_seed=0\nradius=8\nsettle_ticks=60\ngod=1\n", moves, done)
+    try:
+        harness_run(name, "runs=1\nvary_game_seed=0\nradius=8\nsettle_ticks=60\ngod=1\n", moves, done)
+    except Exception:
+        # not started: no test stays "running" for ever (it would block every later test and play)
+        act_test_state.update(running=False)
+        play_state["running"] = False
+        raise
     return {"started": True, "areas": len(ids), "mod": name}
 
 
@@ -1640,7 +1753,8 @@ def export_mod(name, info=None, make_zip=False):
     check_mod_name(name)
     mod = pathlib.Path(casc.GAME) / "mods" / name
     data_root = mod / f"{name}.mpq"
-    files = [p for p in PROJECT.rglob("*") if p.is_file()]
+    # not the temporary files of a save that was cut off (write_atomic): the game would load them
+    files = [p for p in PROJECT.rglob("*") if p.is_file() and not p.name.endswith(".tmp")]
     if data_root.exists():
         # Move the old export aside first: if the game has the files open the rename fails and
         # nothing is lost; deleting directly could stop half way.

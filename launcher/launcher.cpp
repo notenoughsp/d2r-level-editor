@@ -30,12 +30,6 @@ std::wstring g_dir;      // folder of the exe
 std::wstring g_data;     // data folder
 HWND g_splash = nullptr;
 
-// Launcher messages follow the Windows display language (German, otherwise English).
-const wchar_t* Tr(const wchar_t* de, const wchar_t* en) {
-  static const bool german = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
-  return german ? de : en;
-}
-
 std::wstring ExeDir() {
   wchar_t buf[MAX_PATH * 4];
   DWORD n = GetModuleFileNameW(nullptr, buf, ARRAYSIZE(buf));
@@ -162,10 +156,8 @@ std::wstring FindAppBrowser() {
 // Lets the user pick the game folder; writes data\settings.json. Returns false on cancel.
 bool AskGameFolder() {
   MessageBoxW(nullptr,
-              Tr(L"Diablo II: Resurrected wurde nicht gefunden.\n\nBitte im nächsten Fenster den Spielordner "
-                 L"wählen (der Ordner mit D2R.exe und .build.info).",
-                 L"Diablo II: Resurrected was not found.\n\nPlease choose the game folder in the next window "
-                 L"(the folder with D2R.exe and .build.info)."),
+              L"Diablo II: Resurrected was not found.\n\nPlease choose the game folder in the next window "
+              L"(the folder with D2R.exe and .build.info).",
               kTitle, MB_ICONINFORMATION | MB_OK);
   IFileOpenDialog* dlg = nullptr;
   if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg))))
@@ -173,7 +165,7 @@ bool AskGameFolder() {
   DWORD opts = 0;
   dlg->GetOptions(&opts);
   dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-  dlg->SetTitle(Tr(L"Spielordner von Diablo II: Resurrected", L"Diablo II: Resurrected game folder"));
+  dlg->SetTitle(L"Diablo II: Resurrected game folder");
   bool ok = false;
   if (SUCCEEDED(dlg->Show(nullptr))) {
     IShellItem* item = nullptr;
@@ -271,7 +263,7 @@ Server StartServer(int port) {
   std::wstring server = g_dir + L"\\app\\server.py";
   if (!FileExists(server)) {  // dev checkout: launcher\launcher.exe next to server.py
     server = g_dir + L"\\..\\server.py";
-    if (!FileExists(server)) Fail(Tr(L"app\\server.py fehlt neben D2REditor.exe.", L"app\\server.py is missing next to D2REditor.exe."));
+    if (!FileExists(server)) Fail(L"app\\server.py is missing next to D2REditor.exe.");
   }
   if (!FileExists(python)) python = L"python.exe";
 
@@ -292,7 +284,7 @@ Server StartServer(int port) {
   Server s;
   if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr,
                       g_data.c_str(), &si, &s.pi))
-    Fail(std::wstring(Tr(L"Python konnte nicht gestartet werden:\n", L"Could not start Python:\n")) + cmd);
+    Fail(std::wstring(L"Could not start Python:\n") + cmd);
   // The server (and the test it may start) ends with the launcher, even if the launcher is killed.
   s.job = CreateJobObjectW(nullptr, nullptr);
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{};
@@ -318,8 +310,7 @@ int WaitReady(Server& s, int port) {
     if (PortAnswers(port)) return -1;
     if (!long_note && GetTickCount64() - start > 4000) {
       long_note = true;
-      ShowSplash(Tr(L"D2R Level Editor startet …\nBeim ersten Start wird die Dateiliste des Spiels erstellt (etwa 1 Minute).",
-                    L"D2R Level Editor is starting …\nThe first start builds the game's file list (about 1 minute)."));
+      ShowSplash(L"D2R Level Editor is starting …\nThe first start builds the game's file list (about 1 minute).");
     }
     for (int i = 0; i < 4; i++) {
       PumpMessages();
@@ -365,7 +356,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   if (!linked.empty() && linked[0] == 0xFEFF) linked.erase(0, 1);
   if (!linked.empty()) {
     if (!DirExists(linked))
-      Fail(std::wstring(Tr(L"Der Datenordner aus data_path.txt fehlt:\n", L"The data folder from data_path.txt is missing:\n")) + linked);
+      Fail(std::wstring(L"The data folder from data_path.txt is missing:\n") + linked);
     g_data = linked;
   }
   CreateDirectoryW(g_data.c_str(), nullptr);
@@ -416,7 +407,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         continue;
       }
       if (code == 3) return 1;
-      Fail(std::wstring(Tr(L"Der Editor-Server wurde beendet (Code ", L"The editor server stopped (code ")) + std::to_wstring(code) + L").\n\nserver.log:\n" +
+      Fail(std::wstring(L"The editor server stopped (code ") + std::to_wstring(code) + L").\n\nserver.log:\n" +
            ReadTail(g_data + L"\\server.log", 1500));
     }
   }
@@ -465,8 +456,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   } else {
     ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     if (!second)
-      MessageBoxW(nullptr, Tr(L"Der Editor läuft im Browser.\n\nOK beendet den Editor (vorher speichern).",
-                             L"The editor runs in your browser.\n\nOK stops the editor (save first)."), kTitle,
+      MessageBoxW(nullptr, L"The editor runs in your browser.\n\nOK stops the editor (save first).", kTitle,
                   MB_ICONINFORMATION | MB_OK);
   }
 

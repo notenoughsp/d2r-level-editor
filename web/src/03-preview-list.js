@@ -86,8 +86,9 @@ async function askModName() {
 }
 
 async function startTest() {
-  if (dirty && !confirm("The current map has unsaved changes. Save first?")) return;
+  if (dirty && !confirm("The current map has unsaved changes. Save them and start the test?")) return;
   if (dirty) await save();
+  if (dirty) return;  // saving failed (the status line says why): no test of an old state
   const name = await askModName();
   if (!name) return;
   const r = await postJSON("test", { name });
@@ -95,7 +96,8 @@ async function startTest() {
   const banner = $("#banner");
   banner.classList.remove("hidden");
   const poll = async () => {
-    const s = await (await fetch(api("test"))).json();
+    let s;
+    try { s = await (await fetch(api("test"))).json(); } catch { setTimeout(poll, 4000); return; }  // server busy: ask again
     if (s.running) {
       banner.textContent = `In-game test running (second monitor, muted) … ${Math.round(s.elapsed)} s`;
       setTimeout(poll, 2000);
@@ -117,7 +119,11 @@ async function explodePrefab() {
   const ent = o && o.userData.entity;
   const pf = ent && comp(ent, "PrefabPlacementDefinitionComponent");
   if (!pf) return;
-  const sub = await (await fetch(api("preset", { path: pf.prefab }))).json();
+  let sub = null;
+  try { sub = await (await fetch(api("preset", { path: pf.prefab }))).json(); } catch { /* not reachable */ }
+  // a prefab that could not be read is not removed (it would leave nothing in its place)
+  if (!sub || !Array.isArray(sub.entities) || !sub.entities.length) return setStatus(tr("The prefab could not be read: {0}").replace("{0}", pf.prefab));
+  if (primary() !== o) return;  // the selection changed while the prefab loaded
   beginEdit();
   o.updateMatrix();
   const parent = o.matrix.clone();
@@ -139,6 +145,13 @@ async function explodePrefab() {
       t.position = { x: r(p.x), y: r(p.y), z: r(p.z) };
       t.orientation = { x: r(q.x), y: r(q.y), z: r(q.z), w: r(q.w) };
       t.scale = { x: r(sc.x), y: r(sc.y), z: r(sc.z) };
+    } else {
+      const tv = comp(e, "TransformVariationDefinitionComponent");  // its place into the map; its own turn and size ranges stay
+      if (tv && tv.position) {
+        const p = new THREE.Vector3(tv.position.x, tv.position.y, tv.position.z).applyMatrix4(parent);
+        const r = (v) => Math.round(v * 1e6) / 1e6;
+        tv.position = { x: r(p.x), y: r(p.y), z: r(p.z) };
+      }
     }
     const md = comp(e, "ModelDefinitionComponent");
     if (md && md.filename) addDependency(md.filename);
@@ -265,8 +278,25 @@ function trackCursor(e) {
   const r = renderer.domElement.getBoundingClientRect();
   const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(p, camera);
+  cursorGround = groundHit(raycaster.ray);
+}
+// Where a view ray meets the ground: first the plane at height 0, then a few steps onto the
+// terrain's height grid (on hills the flat plane alone lands a good way off the spot under the mouse)
+function groundHit(ray) {
   const hit = new THREE.Vector3();
-  cursorGround = raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  if (!ray.intersectPlane(plane, hit)) return null;
+  for (let i = 0; i < 6; i++) {
+    const y = heightAt(hit.x, hit.z);
+    if (y === null) break;
+    plane.constant = -y;
+    const next = new THREE.Vector3();
+    if (!ray.intersectPlane(plane, next)) break;
+    const moved = next.distanceTo(hit);
+    hit.copy(next);
+    if (moved < 0.05) break;
+  }
+  return hit;
 }
 renderer.domElement.addEventListener("pointermove", trackCursor);
 // also on the press itself (capture, before every tool): a pen tap or a click without a move before it
@@ -278,7 +308,7 @@ async function showPresetInfo(path) {
   banner.className = "hidden";
   try {
     const info = await (await fetch(api("presetinfo", { path }))).json();
-    if (!info.known) return;
+    if (!info.known || path !== presetPath) return;  // not the info of a map that was left meanwhile
     const levels = [...new Set(info.rows.filter((r) => r.levelId).map((r) => r.level))];
     if (info.shared) {
       banner.className = "warn";

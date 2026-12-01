@@ -208,8 +208,8 @@ async function makeRow() {
     const ent = JSON.parse(JSON.stringify(src));
     ent.id = newId();
     ent.name = `${src.name}_${i}`;
-    const t = comp(ent, "TransformDefinitionComponent");
-    if (t) { t.position.x += dx * i; t.position.z += dz * i; }
+    const p = entityPosition(ent);  // also objects placed by a transform variation
+    if (p) { p.x += dx * i; p.z += dz * i; }
     doc.entities.push(ent);
     made.push(await addObjectFor(ent));
   }
@@ -363,9 +363,12 @@ async function makeCircle() {
     ent.id = newId();
     ent.name = `${src.name}_c${i}`;
     const t = comp(ent, "TransformDefinitionComponent");
+    const pos = entityPosition(ent);  // a transform variation keeps its own turn
+    if (pos) {
+      pos.x = centre.x + Math.cos(a) * radius;
+      pos.z = centre.z + Math.sin(a) * radius;
+    }
     if (t) {
-      t.position.x = centre.x + Math.cos(a) * radius;
-      t.position.z = centre.z + Math.sin(a) * radius;
       if (face) {
         const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a - Math.PI / 2).multiply(p.quaternion);
         t.orientation = { x: q.x, y: q.y, z: q.z, w: q.w };
@@ -465,12 +468,13 @@ scene.add(miniMarker);
 let miniOn = localStorage.getItem("minimap") === "1";
 let miniBox = null, miniBoxFor = null;
 function miniBounds() {
-  if (miniBoxFor === presetPath && miniBox) return miniBox;
+  const key = `${presetPath}|${coll ? coll.width + "x" + coll.height : "-"}`;  // the map's size once its collision is there
+  if (miniBoxFor === key && miniBox) return miniBox;
   const b = new THREE.Box3();
   if (coll) b.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(coll.width * 10, 0, coll.height * 10));
   else for (const o of entityObjects.values()) b.expandByPoint(o.position);
   if (b.isEmpty()) return null;
-  miniBox = b; miniBoxFor = presetPath;
+  miniBox = b; miniBoxFor = key;
   return b;
 }
 function miniRect() {
@@ -577,11 +581,12 @@ renderer.domElement.addEventListener("pointerdown", async (e) => {
   orbit.enabled = false;
 }, true);
 renderer.domElement.addEventListener("pointermove", async () => {
-  if (!brushStroke || !cursorGround) return;
+  const s = brushStroke;  // the stroke may end (pointerup) while the copies load
+  if (!s || !cursorGround) return;
   const spacing = Math.max(1, scatterSettings().radius);
-  if (brushStroke.last && brushStroke.last.distanceTo(cursorGround) < spacing) return;
-  brushStroke.last = cursorGround.clone();
-  brushStroke.made.push(...(await scatter(cursorGround.clone(), true)));
+  if (s.last && s.last.distanceTo(cursorGround) < spacing) return;
+  s.last = cursorGround.clone();
+  s.made.push(...(await scatter(cursorGround.clone(), true)));
 });
 renderer.domElement.addEventListener("pointerup", (e) => {
   if (!brushOn) return;

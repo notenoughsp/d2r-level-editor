@@ -8,7 +8,10 @@ Settings (environment):
   SHOW_NAME      name of the new map (default showcase); SHOW_IN_PLACE=1 fills the template map itself
                  instead (for a test mod: a level with a fixed place in the game, e.g. the act 1 town)
   SHOW_X0/Z0     where the rows start; SHOW_FLOOR a floor model laid under everything
-  SHOW_COPY_TO   further maps that get the same file (comma separated)"""
+
+A level with several variants (the game picks one at random, e.g. the act 1 town) needs one run per
+variant with SHOW_IN_PLACE=1: each variant keeps its own ground, exits and DS1 (copying one variant's
+DS1 over another crashed the game)."""
 import collections
 import json
 import os
@@ -84,7 +87,7 @@ for k in KEYWORDS:
                 break
 print(len(picked), "models")
 
-if IN_PLACE:  # the map keeps its ground (terrain, stamps) and DS1 tiles, loses models and game objects
+if IN_PLACE:  # the map keeps its ground (terrain, stamps), DS1 tiles and game objects; its HD models make room
     doc = json.loads(server.read_asset(TEMPLATE, original=True))
     def keep(e):  # the ground: terrain, stamps and floor models (halls such as the cathedral have floor tiles as models)
         comps = e.get("components", [])
@@ -183,7 +186,7 @@ picks = [o for w_ in want for o in cat["obj"] if o["name"].split(" ")[0] == w_ a
 if len(picks) < 10:  # another act: objects of this act by kind, one per HD model
     seen = set()
     for o in cat["obj"]:
-        if o.get("hd") and "vfx_only" not in o["hd"] and "/characters/" not in o["hd"] and o["hd"] not in seen and                 re.search(r"torch|brazier|chest|shrine|well|waypoint|statue|altar|casket|sarcophag|bookshelf|urn|barrel|fountain|tome|banner|corpse", o["name"], re.I):
+        if o.get("hd") and "vfx_only" not in o["hd"] and "/characters/" not in o["hd"] and o["hd"] not in seen and re.search(r"torch|brazier|chest|shrine|well|waypoint|statue|altar|casket|sarcophag|bookshelf|urn|barrel|fountain|tome|banner|corpse", o["name"], re.I):
             seen.add(o["hd"])
             picks.append(o)
     picks = picks[:24]
@@ -230,12 +233,11 @@ if IN_PLACE:  # the level's own DS1 stays as it is (exits, start point, waypoint
     server.write_project(ds1, server.read_asset(ds1, original=True))
     keep_objs = [{k: o[k] for k in ("type", "id", "x", "y", "flags")} for o in server.objects_payload(ds1)["objects"]]
     objs = keep_objs + objs
-server.edit_objects(ds1, objs)
-print("map", dst, "models", len(picked), "objects", len(objs), "size", info["size"])
-
-# the same map for the other variants of the level (the game picks one of them at random)
-for other in [o for o in os.environ.get("SHOW_COPY_TO", "").split(",") if o]:
-    server.write_project(other, (server.PROJECT / dst).read_bytes())
-    o_ds1 = other.replace("data/hd/env/preset/", "data/global/tiles/")[:-5] + ".ds1"
-    server.write_project(o_ds1, (server.PROJECT / ds1).read_bytes())
-    print("copied to", other)
+sub_w, sub_h = int(info["size"][0] * 5), int(info["size"][1] * 5)  # the map in subtiles
+inside = [o for o in objs if 0 <= o["x"] < sub_w and 0 <= o["y"] < sub_h]
+if len(inside) < len(objs):  # objects outside the map would stand nowhere in the game
+    print("left out (outside the map):", len(objs) - len(inside))
+server.edit_objects(ds1, inside)
+print("map", dst, "models", len(picked), "objects", len(inside), "size", info["size"])
+if os.environ.get("SHOW_COPY_TO"):
+    print("SHOW_COPY_TO is gone: run the tool once per variant with SHOW_IN_PLACE=1")

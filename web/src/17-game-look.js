@@ -198,7 +198,7 @@ lookKey.shadow.bias = -0.0006;
 lookKey.shadow.normalBias = 0.4;
 function setLookShadows(on) {
   renderer.shadowMap.enabled = on;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;  // three.js r187 has no PCFSoftShadowMap any more
   lookKey.castShadow = on;
   scene.traverse((o) => { if (o.isMesh && o.material) { for (const m of [].concat(o.material)) m.needsUpdate = true; } });
   if (on) shadowNewMeshes(true);
@@ -224,16 +224,22 @@ function addFlames() {
     if (!g || g.userData.flame || ob.type === 1) return;
     const fig = g.children.find((c) => c.userData.figure);
     if (ob.hd && !fig) return;  // wait for the model: its effects have their places in it
-    // the object's own effect places (fire of torches and braziers); without a model a fire name at the ground
-    const places = (g.userData.fxPlaces || []).filter((f) => FIRE_OBJECT.test(f.file) || FIRE_OBJECT.test(ob.name || ""));
-    if (!places.length && !(!ob.hd && FIRE_OBJECT.test(ob.name || ""))) { g.userData.flame = true; return; }
+    // the object's own effect places (fire of torches and braziers, smoke, bubbles, runes), each with its
+    // own kind of effect; without a model a fire name gets a fire at the ground
+    const fireName = FIRE_OBJECT.test(ob.name || "");
+    let places = (g.userData.fxPlaces || []).map((f) => ({ file: f.file, fire: FIRE_OBJECT.test(f.file), node: f.node }));
+    if (fireName && !places.some((p) => p.fire)) places.forEach((p) => { p.fire = true; });  // a torch whose effects have other names
+    if (!places.length && !ob.hd && fireName) places = [{ file: "fire", fire: true, at: new THREE.Vector3(0, 1, 0) }];
+    if (!places.length) { g.userData.flame = true; return; }
     const holder = new THREE.Group();
     holder.userData.lookOnly = true;
     g.add(holder);
     g.updateMatrixWorld(true);
-    const spots = places.length ? places.map((f) => g.worldToLocal(f.node.getWorldPosition(new THREE.Vector3()))) : [new THREE.Vector3(0, 1, 0)];
-    for (const at of spots) {
-      const fx = fxFor({ name: "fire", components: [{ type: "VfxDefinitionComponent", filename: "fire" }] });
+    const spots = [];
+    for (const p of places) {
+      const at = p.at || g.worldToLocal(p.node.getWorldPosition(new THREE.Vector3()));
+      const fx = fxFor({ name: ob.name || "", components: [{ type: "VfxDefinitionComponent", filename: p.fire && !FIRE_OBJECT.test(p.file) ? "fire" : p.file }] });
+      if (p.fire) spots.push(at);  // fires also light their surroundings
       if (!fx) continue;
       const spot = new THREE.Group();
       spot.position.copy(at);
@@ -257,10 +263,12 @@ function renderView() {
     lookComposer.addPass(lookBloom);
     lookComposer.addPass(new OutputPass());
   }
-  if (lookComposer.userData?.w !== size.x || lookComposer.userData?.h !== size.y) {
-    lookComposer.setPixelRatio(renderer.getPixelRatio());
+  const ratio = renderer.getPixelRatio();  // changes for double-size screenshots
+  const u = lookComposer.userData;
+  if (u?.w !== size.x || u?.h !== size.y || u?.ratio !== ratio) {
+    lookComposer.setPixelRatio(ratio);
     lookComposer.setSize(size.x, size.y);
-    lookComposer.userData = { w: size.x, h: size.y };
+    lookComposer.userData = { w: size.x, h: size.y, ratio };
   }
   lookBloom.strength = 0.45 * (gameLook.vis?.bloom ?? 1);
   lookComposer.render();
@@ -322,7 +330,7 @@ async function setWalk(on) {
   const mid = box.getCenter(new THREE.Vector3());
   fig.position.set(-mid.x, -box.min.y, -mid.z);
   const t = orbit.target;
-  hero.position.set(t.x, groundHeight(t.x, t.z), t.z);
+  hero.position.set(t.x, walkGround(t.x, t.z), t.z);
   scene.add(hero);
   walk.hero = hero;
   walk.clip = WALK_ANIMS[0];
@@ -368,13 +376,18 @@ function updateWalk(dt) {
     }
   }
   h.position.x += mx; h.position.z += mz;
-  h.position.y = groundHeight(h.position.x, h.position.z);
+  h.position.y = walkGround(h.position.x, h.position.z);
   h.rotation.y = Math.atan2(dx, dz);
   walkPlay(slow ? WALK_ANIMS[1] : WALK_ANIMS[2]);
   // the camera follows like in the game
-  camera.position.x += mx; camera.position.z += mz;
-  orbit.target.x += mx; orbit.target.z += mz;
-  orbit.target.y = h.position.y;
+  const dy = h.position.y - orbit.target.y;  // up and down hills the camera keeps its angle
+  camera.position.x += mx; camera.position.y += dy; camera.position.z += mz;
+  orbit.target.x += mx; orbit.target.y += dy; orbit.target.z += mz;
+}
+// the ground under the hero: the height grid (fast), else a ray onto the terrain
+function walkGround(x, z) {
+  const y = heightAt(x, z);
+  return y === null ? groundHeight(x, z) : y;
 }
 $("#btn-walk").addEventListener("click", () => setWalk(!walk.on));
 

@@ -64,7 +64,17 @@ const LIGHTS = {
 };
 function setLight(name) {
   const l = LIGHTS[name] || LIGHTS.day;
+  let look = null;
+  try { look = gameLook.on ? gameLook : null; } catch { /* during start-up */ }
+  if (look) {  // the game look keeps its light: the choice applies when it is switched off
+    Object.assign(look.saved, { bg: l.bg, hemi: [...l.hemi], sun: l.sun[1] });
+    sun.color.setHex(l.sun[0]);
+    $("#light-select").value = name;
+    localStorage.setItem("light", name);
+    return;
+  }
   scene.background.setHex(l.bg);
+  if (scene.fog) scene.fog.color.setHex(l.bg);  // the fog fades into the new background
   hemi.color.setHex(l.hemi[0]); hemi.groundColor.setHex(l.hemi[1]); hemi.intensity = l.hemi[2];
   sun.color.setHex(l.sun[0]); sun.intensity = l.sun[1];
   $("#light-select").value = name;
@@ -163,6 +173,7 @@ function wireLightProps(o) {
     if (!Number.isFinite(v)) return;
     beginEdit();
     lc[inp.dataset.light] = v;
+    radiusFor = null;  // the reach sphere is drawn again with the new radius
     markDirty();
     setStatus(tr("Light changed"));
   }));
@@ -229,7 +240,9 @@ async function placeKit(name) {
   if (!doc) return setStatus(tr("Open a map first."));
   const kit = await (await fetch(api("kit", { name }))).json();
   if (!kit.items) return setStatus(tr("Kit not found"));
-  const [dx, dz] = await paste(kit);
+  const at = await paste(kit);
+  if (!Array.isArray(at)) return;  // nothing pasted (a damaged kit): paste said why
+  const [dx, dz] = at;
   let added = 0, missing = 0;
   if ((kit.gameObjects || []).length && gameObjects?.editable) {
     const cat = gameObjects.catalog, objs = currentObjects();

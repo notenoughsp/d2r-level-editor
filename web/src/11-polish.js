@@ -119,7 +119,7 @@ function paletteCommands(ql) {
 }
 // "120 45" or "120, 45": world units x z; "tile 12 4": the middle of that tile
 function paletteCoords(q) {
-  const m = /^\s*(tile|kachel)?\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/i.exec(q);
+  const m = /^\s*(tile)?\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/i.exec(q);
   if (!m || !root) return [];
   const tile = !!m[1];
   const x = tile ? +m[2] * 10 + 5 : +m[2], z = tile ? +m[3] * 10 + 5 : +m[3];

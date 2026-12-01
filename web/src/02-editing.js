@@ -38,10 +38,14 @@ function updateSelInfo() {
 }
 function select(objs) {
   if (objs.length && gameSelBox) markFigure(null);
-  if (objs.length && gameSel) { gameSel.userData.mesh.material = gameObjects.objects[gameSel.userData.gameIndex].type === 1 ? npcMaterial : objMaterial; gameSel = null; gizmo.showY = true; applySnap(); }
+  if (objs.length && gameSel) {
+    // back to its own marker material (translucent once its model is there); gameObjects is null while a map loads
+    gameSel.userData.mesh.material = gameSel.userData.baseMat || (gameObjects?.objects[gameSel.userData.gameIndex]?.type === 1 ? npcMaterial : objMaterial);
+    gameSel = null; gizmo.showY = true; applySnap();
+  }
   selection = objs.filter(Boolean);
   rememberSelection(selection);
-  for (const b of selectionBoxes.splice(0)) { scene.remove(b); b.geometry.dispose(); }
+  for (const b of selectionBoxes.splice(0)) { scene.remove(b); b.geometry.dispose(); b.material.dispose(); }
   for (const o of selection) {
     const b = new THREE.BoxHelper(o, o === primary() ? options.selColor : 0xc7a35a);
     scene.add(b);
@@ -255,7 +259,12 @@ async function restoreState(entry, direction) {
     if (!keep.has(id)) { root.remove(obj); entityObjects.delete(id); }
   }
   doc.entities = next;
-  for (const ent of next) if (!keep.has(ent.id)) await addObjectFor(ent);
+  const path = presetPath;
+  for (const ent of next) {
+    if (keep.has(ent.id)) continue;
+    await addObjectFor(ent);
+    if (path !== presetPath) return;  // another map was opened meanwhile: nothing of this one goes into it
+  }
   for (let i = 0; i < entry.collisionSteps; i++) {
     const r = await postJSON(`collision/${direction}`, { path: presetPath });
     if (r.ok) showCollision(r.data);
@@ -276,20 +285,30 @@ function updateUndoButtons() {
   $("#btn-undo").title = tr("Ctrl+Z · {0} step(s)").replace("{0}", undoStack.length) + last(undoStack);
   $("#btn-redo").title = tr("Ctrl+Y · {0} step(s)").replace("{0}", redoStack.length) + last(redoStack);
 }
-async function undo() {
-  const entry = undoStack.pop();
-  if (!entry) return setStatus("Nothing to undo");
-  redoStack.push(snapshotState(entry.collisionSteps));
-  await restoreState(entry, "undo");
-  setStatus("Undone");
+// undo and redo run one after the other: a held Ctrl+Z would otherwise rebuild objects twice at once
+let undoQueue = Promise.resolve();
+function queueUndo(step) {
+  undoQueue = undoQueue.then(step).catch((e) => console.warn("undo", e));
+  return undoQueue;
+}
+function undo() {
+  return queueUndo(async () => {
+    const entry = undoStack.pop();
+    if (!entry) return setStatus("Nothing to undo");
+    redoStack.push(snapshotState(entry.collisionSteps));
+    await restoreState(entry, "undo");
+    setStatus("Undone");
+  });
 }
 
-async function redo() {
-  const entry = redoStack.pop();
-  if (!entry) return setStatus("Nothing to redo");
-  undoStack.push(snapshotState(entry.collisionSteps));
-  await restoreState(entry, "redo");
-  setStatus("Redone");
+function redo() {
+  return queueUndo(async () => {
+    const entry = redoStack.pop();
+    if (!entry) return setStatus("Nothing to redo");
+    undoStack.push(snapshotState(entry.collisionSteps));
+    await restoreState(entry, "redo");
+    setStatus("Redone");
+  });
 }
 
 // ---------- editing ----------
@@ -349,9 +368,9 @@ async function duplicate() {
     const ent = JSON.parse(JSON.stringify(src));
     ent.id = newId();
     ent.name = copyName(src.name);
-    const t = comp(ent, "TransformDefinitionComponent");
-    if (t && repeat) { t.position.x = o.position.x + repeat.x; t.position.y = o.position.y + repeat.y; t.position.z = o.position.z + repeat.z; }
-    else if (t) { t.position.x += options.dupOffset; t.position.z += options.dupOffset; }
+    const p = entityPosition(ent);  // also objects placed by a transform variation
+    if (p && repeat) { p.x = o.position.x + repeat.x; p.y = o.position.y + repeat.y; p.z = o.position.z + repeat.z; }
+    else if (p) { p.x += options.dupOffset; p.z += options.dupOffset; }
     doc.entities.push(ent);
     copies.push(await addObjectFor(ent));
   }
@@ -441,7 +460,8 @@ function showCollision(c) {
   // lands at world z = 0 after the translation.
   geo.rotateX(Math.PI / 2);
   geo.translate(W / 2, 0.15, H / 2);
-  const mat = new THREE.MeshBasicMaterial({ map: collisionTexture(c), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  // drawn over the ground (depthTest off): a flat overlay at height 0 vanishes under hills otherwise
+  const mat = new THREE.MeshBasicMaterial({ map: collisionTexture(c), transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
   collMesh = new THREE.Mesh(geo, mat);
   collMesh.renderOrder = 10;
   collMesh.visible = $("#show-coll").checked;
@@ -451,9 +471,11 @@ function showCollision(c) {
 
 async function loadCollision() {
   showCollision(null);
+  const path = presetPath;
   try {
-    const res = await fetch(api("collision", { path: presetPath }));
-    if (res.ok) showCollision(await res.json());
+    const res = await fetch(api("collision", { path }));
+    const c = res.ok ? await res.json() : null;
+    if (c && path === presetPath) showCollision(c);  // not when another map was opened meanwhile
   } catch { /* preset without ds1 */ }
 }
 
@@ -537,8 +559,8 @@ function tileAt(e) {
   const r = renderer.domElement.getBoundingClientRect();
   const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(p, camera);
-  const hit = new THREE.Vector3();
-  if (!raycaster.ray.intersectPlane(groundPlane, hit) || !coll) return null;
+  const hit = groundHit(raycaster.ray);  // the tile under the mouse also on hills
+  if (!hit || !coll) return null;
   // tile tools paint 10x10 unit tiles, subtile tools 2x2 unit subtiles (5 per tile)
   const unit = cellSize(), per = 10 / unit;
   const tx = Math.floor(hit.x / unit), ty = Math.floor(hit.z / unit);
@@ -548,7 +570,7 @@ const cellSize = () => 10;  // collision is painted per tile (finer does not wor
 
 let painting = null;
 // cells painted in the current stroke, shown at once (the server answers on release)
-const strokeMat = new THREE.MeshBasicMaterial({ color: 0xffd400, transparent: true, opacity: 0.35, depthWrite: false });
+const strokeMat = new THREE.MeshBasicMaterial({ color: 0xffd400, transparent: true, opacity: 0.35, depthWrite: false, depthTest: false });
 const strokeGroup = new THREE.Group();
 scene.add(strokeGroup);
 function strokeCells(t) {
@@ -559,6 +581,7 @@ function strokeCells(t) {
       if (strokeGroup.getObjectByName(key)) continue;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(unit, unit).rotateX(-Math.PI / 2), strokeMat);
       m.name = key;
+      m.renderOrder = 11;
       m.position.set((t[0] + dx) * unit + unit / 2, 0.3, (t[1] + dy) * unit + unit / 2);
       strokeGroup.add(m);
     }
@@ -576,7 +599,8 @@ function setBrush(step) {
   sel.selectedIndex = i;
   setStatus(tr("Brush {0}").replace("{0}", sel.options[i].textContent));
 }
-const brush = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 10), new THREE.MeshBasicMaterial({ color: 0xffd400, wireframe: true }));
+const brush = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 10), new THREE.MeshBasicMaterial({ color: 0xffd400, wireframe: true, depthTest: false }));
+brush.renderOrder = 11;
 brush.visible = false;
 scene.add(brush);
 renderer.domElement.addEventListener("pointerdown", (e) => {

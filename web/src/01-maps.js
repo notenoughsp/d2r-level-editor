@@ -140,6 +140,15 @@ function applyTransform(obj, ent) {
   obj.scale.set(t.scale.x, t.scale.y, t.scale.z);
 }
 
+// The stored place of an entity, in its transform or its transform variation (null without either):
+// copies move by changing it
+function entityPosition(ent) {
+  const t = comp(ent, "TransformDefinitionComponent");
+  if (t) return (t.position = t.position || { x: 0, y: 0, z: 0 });
+  const tv = comp(ent, "TransformVariationDefinitionComponent");
+  return tv ? (tv.position = tv.position || { x: 0, y: 0, z: 0 }) : null;
+}
+
 function writeTransform(obj) {
   const t = comp(obj.userData.entity, "TransformDefinitionComponent");
   const tv = !t && comp(obj.userData.entity, "TransformVariationDefinitionComponent");
@@ -219,7 +228,7 @@ function rememberView() {
 }
 window.addEventListener("pagehide", rememberView);
 async function openPreset(path, opts = {}) {
-  if (dirty && !opts.fromTab) await keepAsDraft();  // unsaved work stays as a draft of its tab
+  if (dirty && !opts.fromTab && !(await keepAsDraft())) return;  // unsaved work stays as a draft of its tab
   addTab(path);
   rememberView();
   localStorage.setItem("recentMaps", JSON.stringify([path, ...recentMaps().filter((p) => p !== path)].slice(0, 12)));
@@ -232,6 +241,9 @@ async function openPreset(path, opts = {}) {
   setStatus(`Loading ${path} …`);
   selectGameObject(null);
   select([]);
+  if (walk.on) setWalk(false);  // the hero belongs to the map that was open
+  if (pathDraw) endPath(false);  // a walking path being drawn belongs to an object of the old map
+  if (stampPath) endStampPath(false);  // so do the points of a ground-stamp path
   if (root) scene.remove(root);
   root = new THREE.Group();
   const myRoot = root;
@@ -264,7 +276,7 @@ async function openPreset(path, opts = {}) {
     } else await postJSON("draft", { path });
   }
   links = await (await fetch(api("links", { path }))).json();
-  await loadBiomeMaterial(doc.biomeFilename);
+  await loadBiomeMaterial(doc.biomeFilename, path, stale);
   if (stale()) return;
   fillReplaceList(path);
   // The ground is either a terrain entity in the list or the mesh next to the json
@@ -311,11 +323,13 @@ const terrainMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4232, roughn
 // tiled in world space, which is close enough to read the map.
 let biomeMaterial = null;
 const TERRAIN_REPEAT = 20;  // world units per texture repeat
-async function loadBiomeMaterial(biome) {
+// path: the map it is for; stale(): true once another map was opened meanwhile (that one keeps its own)
+async function loadBiomeMaterial(biome, path, stale = () => false) {
   biomeMaterial = null;
   if (!biome) return;
   try {
     const b = await (await fetch(api("preset", { path: biome }))).json();
+    if (stale()) return;
     const layers = (b.terrainDataUltra || b.terrainDataHigh || {}).terrainLayers || [];
     biomeLayers = layers;
     if ($("#st-box").open) loadStampMasks();
@@ -333,15 +347,20 @@ async function loadBiomeMaterial(biome) {
       return t;
     };
     const tex = await loadTex(pick.Albedo);
-    biomeMaterial = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd8d8d8 });
-    biomeMaterial.userData.layer = pick.name;
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, color: 0xd8d8d8 });
+    mat.userData.layer = pick.name;
     // streets and trails: the biome's path layer on the floor tiles the game paints with it
     const data = b.terrainDataUltra || b.terrainDataHigh || {};
     const pathLayer = layers[data.pathEdgeIndex ?? -1];
-    if (pathLayer && pathLayer.Albedo && pathLayer !== pick && presetPath) {
-      const ground = await (await fetch(api("ground", { path: presetPath }))).json();
-      if (ground.width && ground.tiles.includes("1")) pathBlend(biomeMaterial, await loadTex(pathLayer.Albedo), ground);
+    if (pathLayer && pathLayer.Albedo && pathLayer !== pick && path) {
+      try {
+        const ground = await (await fetch(api("ground", { path }))).json();
+        if (ground.width && ground.tiles.includes("1")) pathBlend(mat, await loadTex(pathLayer.Albedo), ground);
+      } catch (e) {
+        console.warn("path layer", e);  // the ground without streets
+      }
     }
+    if (!stale()) biomeMaterial = mat;
   } catch (e) {
     console.warn("biome texture", e);
   }
@@ -376,8 +395,11 @@ function pathBlend(mat, pathTex, ground) {
 async function fillReplaceList(path) {
   const sel = $("#replace-src");
   sel.length = 1;
+  sel.options[0].textContent = "Take over a map of the same size … (0, experimental)";  // not the last map's count
   try {
-    const r = await (await fetch(api("samesize", { path }))).json();
+    const res = await fetch(api("samesize", { path }));
+    if (!res.ok || path !== presetPath) return;  // a palette map without DS1 tiles, or another map opened meanwhile
+    const r = await res.json();
     for (const p of r.presets) {
       const o = document.createElement("option");
       o.value = p;
@@ -392,7 +414,8 @@ async function fillReplaceList(path) {
 $("#replace-btn").addEventListener("click", async () => {
   const src = $("#replace-src").value;
   if (!presetPath || !src) return;
-  if (!confirm(`${presetPath.replace("data/hd/env/preset/", "")} will be replaced by a copy of ${src.replace("data/hd/env/preset/", "")}. Continue?`)) return;
+  const lost = dirty ? " Your unsaved changes of this map are dropped." : "";
+  if (!confirm(`${presetPath.replace("data/hd/env/preset/", "")} will be replaced by a copy of ${src.replace("data/hd/env/preset/", "")}.${lost} Continue?`)) return;
   const { ok, data: j } = await postJSON("replace", { path: presetPath, source: src });
   if (!ok) return setStatus(`Replacing failed: ${j.error}`);
   dirty = false;
@@ -409,7 +432,12 @@ async function sdLoad() {
   if (!presetPath || sd.path === presetPath) return;
   sd.path = presetPath;
   setStatus("Drawing the legacy graphics …");
-  sd.meta = await (await fetch(api("sd", { path: presetPath, meta: 1 }))).json();
+  try { sd.meta = await (await fetch(api("sd", { path: presetPath, meta: 1 }))).json(); } catch { sd.meta = null; }
+  if (!sd.meta || !Number.isFinite(sd.meta.originX)) {  // a map without DS1 tiles (palette) has no legacy picture
+    sd.meta = null;
+    sd.path = null;
+    return setStatus("This map has no legacy graphics");
+  }
   const img = $("#sd-img");
   await new Promise((ok) => { img.onload = ok; img.onerror = ok; img.src = api("sd", { path: presetPath, v: Date.now() }); });
   const box = $("#viewport").getBoundingClientRect();
@@ -452,6 +480,7 @@ window.addEventListener("pointermove", (e) => {
 window.addEventListener("pointerup", () => { sd.drag = null; $("#sd-view").classList.remove("dragging"); });
 $("#sd-view").addEventListener("dblclick", (e) => {
   // image pixel -> tile: (x - y) * 80 = px - originX, (x + y) * 40 = py - top
+  if (!sd.meta) return;  // no picture yet (or none for this map)
   const r = $("#sd-view").getBoundingClientRect();
   const px = (e.clientX - r.left - sd.x) / sd.scale, py = (e.clientY - r.top - sd.y) / sd.scale;
   const a = (px - sd.meta.originX) / 80, b = (py - sd.meta.top) / 40;
@@ -504,8 +533,9 @@ function updateSceneInfo() {
   const helpers = doc.entities.filter((e) => !modelFileOf(e) && !comp(e, "PrefabPlacementDefinitionComponent")).length;
   updateTitle();
   const shortName = presetPath ? presetPath.replace("data/hd/env/preset/", "") : doc.name;
-  $("#scene-info").innerHTML = `<b>${shortName}</b><br>${doc.entities.length} objects: ${models} models, ${helpers} helper objects<br>` +
-    `Biome: ${doc.biomeFilename || "-"}<br>${dirty ? "<span style='color:#c7a35a'>unsaved</span>" : "saved"}`;
+  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");  // names come from the map file
+  $("#scene-info").innerHTML = `<b>${esc(shortName)}</b><br>${doc.entities.length} objects: ${models} models, ${helpers} helper objects<br>` +
+    `Biome: ${esc(doc.biomeFilename || "-")}<br>${dirty ? "<span style='color:#c7a35a'>unsaved</span>" : "saved"}`;
 }
 
 // a text with the search hit marked (case ignored)

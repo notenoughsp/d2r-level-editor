@@ -32,11 +32,17 @@ async function gameDuplicate() {
   gameSel = null;
   if (await sendGameObjects(objs, beginEdit())) selectGameObject(gameRoot.children[gameRoot.children.length - 1]);
 }
+// a held arrow key: each step waits for the one before (all from the same old place would move it only once)
+var gameNudgeQueue = Promise.resolve(), gameNudgePending = 0;
 function gameNudge(dx, dy) {
-  const i = gameSel?.userData.gameIndex;
-  const ob = gameObjectAt(i);
-  if (!ob || !gameObjects.editable) return;
-  editGameObject(i, { x: ob.x + dx, y: ob.y + dy });
+  if (gameNudgePending > 8) return;  // key repeat faster than the server: drop steps instead of a long queue
+  gameNudgePending++;
+  gameNudgeQueue = gameNudgeQueue.then(async () => {
+    const i = gameSel?.userData.gameIndex;
+    const ob = gameObjectAt(i);
+    if (!ob || !gameObjects.editable) return;
+    await editGameObject(i, { x: ob.x + dx, y: ob.y + dy });
+  }).catch((e) => console.warn("nudge", e)).finally(() => { gameNudgePending--; });
 }
 
 // ---------- the game object under the mouse is named in the status bar ----------

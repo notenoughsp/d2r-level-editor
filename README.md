@@ -15,7 +15,7 @@ This repository and the download contain no game data.
    `D2RLoader.exe -mod <ModName>`.
 
 You need Windows, Diablo II: Resurrected, and Edge or Chrome (the editor opens in an app window).
-The language (English or Deutsch) can be switched in the toolbar.
+The editor is in English.
 
 ## What you can do
 

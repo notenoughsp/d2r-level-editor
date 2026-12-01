@@ -69,8 +69,10 @@ const OPTION_FORM = [
 ];
 let autosaveTimer = null;
 function applyOptions() {
+  let look = false;  // the game look keeps its own lens, black background and no grid
+  try { look = gameLook.on; } catch { /* during start-up (17-game-look.js not run yet) */ }
   document.body.style.zoom = options.uiScale / 100;
-  camera.fov = options.fov; camera.updateProjectionMatrix();
+  if (!look) { camera.fov = options.fov; camera.updateProjectionMatrix(); }
   orbit.rotateSpeed = options.rotateSpeed; orbit.zoomSpeed = options.zoomSpeed * (options.invertZoom ? -1 : 1); orbit.panSpeed = options.panSpeed;
   orbit.mouseButtons = options.swapMouse ? { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN } : { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   orbit.enableDamping = options.damping;
@@ -79,8 +81,9 @@ function applyOptions() {
   applyCrosshair();
   if (scene.userData.border) scene.userData.border.visible = options.showBorder;
   $("#fps").classList.toggle("hidden", !options.showFps);
-  grid.visible = options.showGrid;
+  grid.visible = options.showGrid && !look;
   updateTileGrid();
+  if (look) tileGrid.visible = false;
   const div = Math.max(1, Math.round(1000 / options.gridStep));
   if (grid.userData.div !== div) {
     const g = new THREE.GridHelper(1000, div, 0x3a3326, 0x221f19);
@@ -88,7 +91,8 @@ function applyOptions() {
   }
   renderer.setPixelRatio(window.devicePixelRatio * options.renderScale / 100);
   resize();
-  if (options.bg) scene.background.set(options.bg); else setLight(localStorage.getItem("light") || "day");
+  if (look) { /* stays black; the light comes from the game's files */ }
+  else if (options.bg) scene.background.set(options.bg); else setLight(localStorage.getItem("light") || "day");
   for (const b of selectionBoxes) b.material.color.set(b === selectionBoxes[selectionBoxes.length - 1] ? options.selColor : 0xc7a35a);
   if (gameRoot) gameRoot.traverse((o) => { if (o.isSprite) { o.visible = options.labels; o.scale.set(o.userData.baseW * options.labelScale || o.scale.x, o.userData.baseH * options.labelScale || o.scale.y, 1); } });
   $("#hover-info").classList.toggle("hidden", !options.hoverInfo);
@@ -123,11 +127,23 @@ function renderOptions() {
       else if (kind === "color") { inp.type = "color"; inp.value = options[key] || "#15130f"; }
       else Object.assign(inp, { type: "number", min, max, step, value: options[key] });
       inp.addEventListener("change", () => {
-        options[key] = kind === "check" ? inp.checked : kind === "color" ? inp.value : Math.max(min, Math.min(max, +inp.value || OPTION_DEFAULTS[key]));
+        const n = inp.value.trim() === "" ? NaN : +inp.value;  // 0 is a real value (0 = off, never)
+        options[key] = kind === "check" ? inp.checked : kind === "color" ? inp.value : Math.max(min, Math.min(max, Number.isFinite(n) ? n : OPTION_DEFAULTS[key]));
         localStorage.setItem("options", JSON.stringify(options));
         applyOptions();
       });
       l.append(span, inp);
+      if (kind === "color" && key === "bg") {  // a colour field always holds a colour: this button empties it again
+        const reset = Object.assign(document.createElement("button"), { textContent: "↺", title: tr("From the light again") });
+        reset.addEventListener("click", (e) => {
+          e.preventDefault();
+          options.bg = "";
+          inp.value = "#15130f";
+          localStorage.setItem("options", JSON.stringify(options));
+          applyOptions();
+        });
+        l.append(reset);
+      }
       grid2.append(l);
     }
     box.append(grid2);
@@ -141,6 +157,9 @@ const KEY_ACTIONS = [
   ["h", "Hide the selection"], ["p", "Place the preview model"], ["o", "Add a game object"], ["m", "Ruler"], ["n", "Minimap"],
   ["c", "Compare with the original"], ["l", "World or object axes"], ["q", "Objects tool"], ["b", "Collision: block"], ["x", "Collision: clear"],
 ];
+// built-in letter and digit keys that cannot be moved: an own key must not hide them
+const FIXED_KEYS = [["i", "Isolate the selection"], ["j", "Next object with the same model"], ["u", "Previous selection"],
+  ["1", "Saved views"], ["2", "Saved views"], ["3", "Saved views"], ["4", "Saved views"]];
 let keyMap = stored("keyMap", {});  // built-in key -> own key
 function translateKey(key) {
   const own = Object.entries(keyMap).find(([, k]) => k === key);
@@ -169,7 +188,7 @@ function renderKeyOptions(box) {
       const k = ev.key.toLowerCase();
       if (ev.key === "Escape" || ev.key === "Tab") return;
       if (!/^[a-z0-9]$/.test(k)) return setStatus(tr("Only letters and digits"));
-      const taken = KEY_ACTIONS.find(([b]) => b !== key && (keyMap[b] || b) === k);
+      const taken = KEY_ACTIONS.find(([b]) => b !== key && (keyMap[b] || b) === k) || FIXED_KEYS.find(([b]) => b === k);
       if (taken) return setStatus(tr("{0} is used by: {1}").replace("{0}", k.toUpperCase()).replace("{1}", tr(taken[1])));
       if (k === key) delete keyMap[key]; else keyMap[key] = k;
       localStorage.setItem("keyMap", JSON.stringify(keyMap));
@@ -304,12 +323,17 @@ const thumbObserver = new IntersectionObserver((entries) => {
 }, { root: $("#model-list"), rootMargin: "200px" });
 
 // ---------- where is a model used? ----------
+let usageToken = 0;
 async function showUsage() {
   if (!previewPath) return setStatus(tr("Choose a model in the list first"));
   const box = $("#usage-box");
   box.classList.remove("hidden");
+  const token = ++usageToken, model = previewPath;  // a newer search (another model) ends this one
   for (;;) {
-    const r = await (await fetch(api("usage", { model: previewPath }))).json();
+    let r;
+    try { r = await (await fetch(api("usage", { model }))).json(); } catch { r = { error: tr("No connection to the editor program") }; }
+    if (token !== usageToken || box.classList.contains("hidden")) return;
+    if (r.error || !r.state || r.state === "error") { box.textContent = r.error || tr("The search failed"); return; }
     if (r.state !== "ready") {
       box.textContent = tr("Looking through all maps once … {0}/{1}").replace("{0}", r.done).replace("{1}", r.total);
       await new Promise((ok) => setTimeout(ok, 1000));
@@ -318,7 +342,7 @@ async function showUsage() {
     box.textContent = "";
     const head = document.createElement("div");
     head.className = "hint";
-    head.textContent = tr("{0} used in {1} map(s):").replace("{0}", previewPath.split("/").pop()).replace("{1}", r.maps.length);
+    head.textContent = tr("{0} used in {1} map(s):").replace("{0}", model.split("/").pop()).replace("{1}", r.maps.length);
     box.append(head);
     for (const m of r.maps.slice(0, 200)) {
       const a = document.createElement("div");
@@ -399,23 +423,35 @@ function addTab(path) {
   if (!mapTabs.some((t) => t.path === path)) { mapTabs.push({ path, draft: false }); if (mapTabs.length > 12) mapTabs.shift(); }
   saveTabs(); renderTabs();
 }
+// false: the draft could not be stored and the person chose to stay (the unsaved work is still open)
 async function keepAsDraft() {
-  if (!dirty || !doc || !presetPath) return;
-  await postJSON("draft", { path: presetPath }, doc);
+  if (!dirty || !doc || !presetPath) return true;
+  let r = null;
+  try { r = await postJSON("draft", { path: presetPath }, doc); } catch { /* server not reachable */ }
+  if (!r || !r.ok) {
+    setStatus(tr("The unsaved work could not be kept as a draft"));
+    return confirm(tr("The unsaved work could not be kept as a draft. Leave this map anyway (the changes are lost)?"));
+  }
   const t = mapTabs.find((x) => x.path === presetPath);
   if (t) t.draft = true;
   dirty = false;
   saveTabs();
+  return true;
 }
 async function switchTab(path) {
   if (path === presetPath) return;
-  await keepAsDraft();
+  if (!(await keepAsDraft())) return;
   openPreset(path, { fromTab: true });
 }
 async function closeTab(path) {
-  if (path === presetPath) await keepAsDraft();
+  const active = path === presetPath;
+  if (active && !(await keepAsDraft())) return;
+  const at = mapTabs.findIndex((t) => t.path === path);
   mapTabs = mapTabs.filter((t) => t.path !== path);
   saveTabs(); renderTabs();
+  // the open map's tab closed: the neighbouring tab opens (else the map would stay open without a tab)
+  const next = active && mapTabs[Math.min(at, mapTabs.length - 1)];
+  if (next) openPreset(next.path, { fromTab: true });
 }
 renderTabs();
 
@@ -570,9 +606,11 @@ function updateFx() {
 // ---------- into the game: start right at the view centre of this map ----------
 async function playHere() {
   if (!presetPath) return setStatus(tr("Open a map first."));
-  if (dirty) await save();
-  const at = orbit.target;
+  const at = orbit.target.clone();
+  // asked first: a "no" must not save the map either
   if (!confirm(tr("Export the mod and start the game at the view centre of this map? (The game must be closed.)"))) return;
+  if (dirty) await save();
+  if (dirty) return;  // saving failed (the status line says why): the game would get the old map
   setStatus(tr("Exporting and starting the game …"));
   const r = await postJSON("play", {}, { path: presetPath, x: at.x, z: at.z });
   if (!r.ok) return setStatus(tr("Not started: {0}").replace("{0}", r.data.error));
@@ -586,7 +624,8 @@ async function testAct() {
   if (!r.ok) return ($("#acts-log").textContent = tr("Test not started: {0}").replace("{0}", r.data.error));
   $("#acts-log").textContent = tr("Act test running: {0} areas …").replace("{0}", r.data.areas);
   const poll = async () => {
-    const s = await (await fetch(api("play"))).json();
+    let s;
+    try { s = await (await fetch(api("play"))).json(); } catch { return setTimeout(poll, 4000); }  // busy: ask again
     if (s.test.running) return setTimeout(poll, 2000);
     $("#acts-log").textContent = s.test.report;
   };
@@ -598,13 +637,16 @@ $("#acts-test").addEventListener("click", testAct);
 let biomeLayers = [];          // terrain layers of the open map's biome (name, Albedo)
 let stampMasks = null;
 const stampTexCache = new Map();
-function stampTexture(path) {
-  if (!stampTexCache.has(path)) {
+// colour pictures (ground layers) are sRGB like the terrain's own texture; masks stay linear data
+function stampTexture(path, colour = false) {
+  const key = `${path}|${colour ? "srgb" : "data"}`;
+  if (!stampTexCache.has(key)) {
     const t = new THREE.TextureLoader().load(api("texture", { path }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    stampTexCache.set(path, t);
+    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    stampTexCache.set(key, t);
   }
-  return stampTexCache.get(path);
+  return stampTexCache.get(key);
 }
 const blankTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
 blankTex.needsUpdate = true;
@@ -613,7 +655,7 @@ const stampShade = { value: 1.0 };
 function stampMaterial(sc) {
   // a channel's layer index 4294967295 (-1) means "no layer": that channel paints nothing
   const has = (i) => (biomeLayers[i] && biomeLayers[i].Albedo ? 1 : 0);
-  const alb = (i) => { const l = biomeLayers[i]; return l && l.Albedo ? stampTexture(l.Albedo) : blankTex; };
+  const alb = (i) => { const l = biomeLayers[i]; return l && l.Albedo ? stampTexture(l.Albedo, true) : blankTex; };
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
     uniforms: { mask: { value: stampTexture(sc.mask) }, aR: { value: alb(sc.layerIndexR) }, aG: { value: alb(sc.layerIndexG) },
@@ -646,15 +688,15 @@ function stampPlane(ent) {
 // ---------- ground stamps follow the ground: a height grid of the terrain (1 unit per cell) ----------
 let heightGrid = null;
 const pendingStamps = new Set();
-function buildHeightGrid(terrain) {
-  terrain.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(terrain);
+function buildHeightGrid(terrains) {
+  const box = new THREE.Box3();
+  for (const t of terrains) { t.updateMatrixWorld(true); box.expandByObject(t); }
   if (box.isEmpty()) return null;
   const x0 = Math.floor(box.min.x), z0 = Math.floor(box.min.z);
   const w = Math.ceil(box.max.x) - x0 + 1, h = Math.ceil(box.max.z) - z0 + 1;
   const data = new Float32Array(w * h).fill(NaN);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  terrain.traverse((o) => {
+  for (const terrain of terrains) terrain.traverse((o) => {
     if (!o.isMesh) return;
     const pos = o.geometry.attributes.position, idx = o.geometry.index;
     const n = idx ? idx.count : pos.count;
@@ -712,9 +754,26 @@ function conformStamp(m) {
   }
   pos.needsUpdate = true;
   m.geometry.computeBoundingSphere();
+  m.userData.conformedAt = m.matrixWorld.clone();
+  liveStamps.add(m);
+}
+// stamps laid onto the ground: moved, turned or scaled later (gizmo, undo) they are laid down again
+const liveStamps = new Set();
+let stampCheckTick = 0;
+function checkMovedStamps() {
+  if (performance.now() - stampCheckTick < 200) return;
+  stampCheckTick = performance.now();
+  for (const m of liveStamps) {
+    let top = m;
+    while (top.parent) top = top.parent;
+    if (top !== scene) { liveStamps.delete(m); continue; }
+    m.updateMatrixWorld(true);
+    if (!m.matrixWorld.equals(m.userData.conformedAt)) { liveStamps.delete(m); pendingStamps.add(m); }
+  }
 }
 // called every frame: stamps that are in the scene once the ground's height grid exists
 function processStamps() {
+  if (heightGrid) checkMovedStamps();
   if (!heightGrid || !pendingStamps.size) return;
   for (const m of pendingStamps) {
     let top = m;
@@ -725,9 +784,20 @@ function processStamps() {
     conformStamp(m);
   }
 }
+// a ground mesh has loaded: the height grid covers every ground of the open map (some maps have several);
+// stamps and game objects (placed before the ground was there) are laid onto it
 function terrainReady(t) {
-  heightGrid = buildHeightGrid(t);
+  let top = t;
+  while (top.parent && top !== root) top = top.parent;
+  if (top !== root) return;  // the ground of a map that was closed meanwhile
+  const terrains = [];
+  root.traverse((o) => { if (o.userData.terrain && o.isObject3D && o.children.length && !o.parent?.userData.terrain) terrains.push(o); });
+  heightGrid = buildHeightGrid(terrains.length ? terrains : [t]);
   root.traverse((o) => { if (o.userData.stamp) pendingStamps.add(o); });
+  for (const g of gameRoot?.children || []) {
+    const y = heightAt(g.position.x, g.position.z);
+    if (y !== null) g.position.y = y;
+  }
 }
 
 async function loadStampMasks() {
@@ -740,6 +810,7 @@ async function loadStampMasks() {
     const s = $(id), keep = s.value;
     s.textContent = "";
     layers.forEach((o) => s.append(new Option(o.text, o.value)));
+    s.append(new Option(tr("– no layer (paints nothing)"), 4294967295));  // as the game's own stamps leave a channel empty
     if (keep !== "") s.value = keep;
   }
 }
@@ -773,11 +844,12 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
   orbit.enabled = false;
 }, true);
 renderer.domElement.addEventListener("pointermove", async () => {
-  if (!stampStroke || !cursorGround) return;
+  const s = stampStroke;  // the stroke may end (pointerup) while the stamp is placed
+  if (!s || !cursorGround) return;
   const spacing = Math.max(2, (+$("#st-size").value || 20) * 0.6);
-  if (stampStroke.last && stampStroke.last.distanceTo(cursorGround) < spacing) return;
-  stampStroke.last = cursorGround.clone();
-  stampStroke.made.push(await placeStamp(cursorGround.clone()));
+  if (s.last && s.last.distanceTo(cursorGround) < spacing) return;
+  s.last = cursorGround.clone();
+  s.made.push(await placeStamp(cursorGround.clone()));
 });
 renderer.domElement.addEventListener("pointerup", (e) => { if (stampOn) e.stopImmediatePropagation(); }, true);
 window.addEventListener("pointerup", async () => {

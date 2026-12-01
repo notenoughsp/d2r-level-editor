@@ -34,6 +34,8 @@ function cycleMode() {
 // ---------- I: only the selection is shown (again I: all) ----------
 var isolated = null;
 function toggleIsolate() {
+  if (isolated) isolated = isolated.filter((o) => o.parent === root);  // a map opened since: its own objects are all shown
+  if (isolated && !isolated.length) isolated = null;
   if (isolated) {
     for (const o of isolated) if (!hiddenIds.has(o.userData.entity.id)) o.visible = true;
     isolated = null;

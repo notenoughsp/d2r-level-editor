@@ -10,7 +10,7 @@ function loadCharacter(ref) {
   return charCache.get(ref);
 }
 const mixers = new Set();
-const animClock = new THREE.Clock();
+let animLast = performance.now();  // (THREE.Clock is deprecated in three.js r187)
 function animate(gltf, wanted) {
   const obj = cloneSkinned(gltf.scene);
   obj.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
@@ -29,7 +29,9 @@ function charRefOf(path) {
   return m ? m[1] : null;
 }
 function updateMixers() {
-  const dt = Math.min(0.1, animClock.getDelta());
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - animLast) / 1000);
+  animLast = now;
   updateWalkers(dt);
   for (const m of mixers) {
     let top = m.getRoot();
@@ -112,6 +114,9 @@ function updateWalkers(dt) {
       fig.position.x += d.x; fig.position.z += d.z;
       fig.rotation.y = Math.atan2(d.x, d.z);
     }
+    // up and down with the ground (the height grid; before it is there the figure keeps its height)
+    const gp = fig.parent.position, hy = heightAt(gp.x + fig.position.x, gp.z + fig.position.z);
+    if (hy !== null) fig.position.y = w.base + hy - gp.y;
     if (w.label) { w.label.position.x = fig.position.x; w.label.position.z = fig.position.z; }
   }
 }
@@ -179,16 +184,17 @@ async function endStampPath(lay) {
   const size = Math.max(2, +$("#st-size").value || 20), spacing = size * 0.45;
   beginEdit();
   const made = [];
+  let yaw = 0;
   for (let i = 0; i < p.pts.length - 1; i++) {
     const a = p.pts[i], b = p.pts[i + 1], len = a.distanceTo(b), n = Math.max(1, Math.ceil(len / spacing));
-    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    yaw = Math.atan2(b.x - a.x, b.z - a.z);
     for (let k = 0; k < n; k++) {
       const at = a.clone().lerp(b, k / n);
       const obj = await placeStamp(at, yaw);
       made.push(obj);
     }
   }
-  made.push(await placeStamp(p.pts[p.pts.length - 1], 0));
+  made.push(await placeStamp(p.pts[p.pts.length - 1], yaw));  // the end turned like the last stretch
   markDirty();
   setStatus(tr("Path laid: {0} ground stamps").replace("{0}", made.length));
 }
@@ -243,7 +249,7 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
 let gameSelBox = null;
 function figureOf(g) { return g ? g.children.find((c) => c.userData.figure) : null; }
 function markFigure(g) {
-  if (gameSelBox) { scene.remove(gameSelBox); gameSelBox.geometry.dispose(); gameSelBox = null; }
+  if (gameSelBox) { scene.remove(gameSelBox); gameSelBox.geometry.dispose(); gameSelBox.material.dispose(); gameSelBox = null; }
   const fig = figureOf(g);
   if (!fig) return;
   gameSelBox = new THREE.BoxHelper(fig, options.selColor);
@@ -314,7 +320,7 @@ const objectParts = new Map();
 async function loadObjectModel(path) {
   if (!objectParts.has(path)) objectParts.set(path, fetch(api("objectparts", { path })).then((r) => r.json()).catch(() => null));
   const info = await objectParts.get(path);
-  if (!info || !info.parts?.length) return null;
+  if (!info || (!info.parts?.length && !info.fx?.length)) return null;  // effect-only objects keep their effect places
   const unit = new THREE.Group();
   if (info.rotation) unit.quaternion.set(info.rotation.x, info.rotation.y, info.rotation.z, info.rotation.w);
   const place = (o, t) => {
@@ -330,6 +336,7 @@ async function loadObjectModel(path) {
     unit.add(part);
   });
   unit.userData.figure = true;
+  unit.userData.hasParts = unit.children.length > 0;
   unit.userData.fxPlaces = (info.fx || []).map((f) => {
     const o = new THREE.Object3D();
     place(o, f);

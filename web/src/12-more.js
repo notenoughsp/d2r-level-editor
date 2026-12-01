@@ -35,7 +35,7 @@ var hoverBox = null;
 function showHoverBox(o) {
   if (!options.hoverBox || !o || selection.includes(o)) o = null;
   if (hoverBox && hoverBox.userData.obj === o) return;
-  if (hoverBox) { scene.remove(hoverBox); hoverBox.geometry.dispose(); hoverBox = null; }
+  if (hoverBox) { scene.remove(hoverBox); hoverBox.geometry.dispose(); hoverBox.material.dispose(); hoverBox = null; }
   if (!o) return;
   hoverBox = new THREE.BoxHelper(o, 0x8fb3ff);
   hoverBox.material.transparent = true;
@@ -89,7 +89,7 @@ async function renameObject(o, name) {
 
 // ---------- the map's border (its size in tiles, from the DS1) ----------
 function updateMapBorder(c) {
-  if (scene.userData.border) { scene.remove(scene.userData.border); scene.userData.border.geometry.dispose(); scene.userData.border = null; }
+  if (scene.userData.border) { scene.remove(scene.userData.border); scene.userData.border.geometry.dispose(); scene.userData.border.material.dispose(); scene.userData.border = null; }
   if (!c) return;
   const W = c.width * 10, H = c.height * 10;
   const pts = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, z]) => new THREE.Vector3(x, 0.2, z));

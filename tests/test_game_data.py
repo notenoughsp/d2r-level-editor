@@ -50,6 +50,31 @@ class GameData(unittest.TestCase):
         collision.apply_ops(d, [{"tx": 20, "ty": 20, "mode": "reset"}])
         self.assertEqual(d.to_bytes(), d.original.to_bytes())
 
+    def test_game_objects_back_as_before_leave_no_override(self):
+        s = self.server
+        path = "data/global/tiles/act1/outdoors/bivouac.ds1"
+        objs = [{k: o[k] for k in ("type", "id", "x", "y", "flags")} | {"from": [o["x"], o["y"]]} for o in s.objects_payload(path)["objects"]]
+        moved = [dict(o) for o in objs]
+        moved[0]["x"] += 1
+        s.edit_objects(path, moved)
+        self.assertTrue((s.PROJECT / path).exists())
+        back = [dict(o, x=o["x"] - (1 if i == 0 else 0), **{"from": [o["x"], o["y"]]}) for i, o in enumerate(moved)]
+        s.edit_objects(path, back)
+        self.assertFalse((s.PROJECT / path).exists())  # identical to the game's file: nothing to export
+
+    def test_collision_on_a_map_made_with_new_map(self):
+        s = self.server
+        s.new_map("data/hd/env/preset/act1/outdoors/bivouac.json", "collision_test_map", True)
+        ds1 = s.ds1_for_preset("data/hd/env/preset/act1/outdoors/collision_test_map.json")
+        self.assertIsNone(s.game_ds1(ds1))  # only in the project
+        self.assertEqual(s.collision_payload(ds1)["edited"], [])
+        before = (s.PROJECT / ds1).read_bytes()
+        s.edit_collision(ds1, [{"tx": 2, "ty": 2, "mode": "block"}])
+        self.assertEqual(s.collision_payload(ds1)["edited"], [[2, 2]])
+        s.edit_collision(ds1, [{"tx": 2, "ty": 2, "mode": "reset"}])
+        self.assertTrue((s.PROJECT / ds1).exists())  # its only DS1 is never dropped
+        self.assertEqual((s.PROJECT / ds1).read_bytes(), before)  # reset goes back to the map as it was made
+
     def test_character_glb_has_skin_and_animations(self):
         data = self.server.character_glb("charsi")
         n = struct.unpack_from("<I", data, 12)[0]
@@ -83,6 +108,13 @@ class GameData(unittest.TestCase):
             n = struct.unpack_from("<I", data, 12)[0]
             self.assertIn("neutral", json.loads(data[20:20 + n])["extras"]["animations"])
 
+    def test_superuniques_and_placeholders_find_their_monster(self):
+        s = self.server
+        self.assertEqual(s.character_path("The Cow King"), "data/hd/character/enemy/cowking.json")  # monpreset names
+        self.assertEqual(s.character_path("place_fallen"), "data/hd/character/enemy/fallen1.json")
+        for p in sorted({r["Place"] for r in s._excel("monpreset") if r.get("Place") and not r["Place"].startswith("place_")}):
+            s.character_path(p)  # every named monster of the presets has a look
+
     def test_check_runs(self):
         self.assertIn("problems", self.server.project_check())
 
@@ -92,6 +124,8 @@ class GameData(unittest.TestCase):
         for bad in ("c:\\x", "data/hd/env/preset/../../x.json", "data/hd/env/preset/a.json:ads", "data/global/x.json"):
             with self.assertRaises(ValueError, msg=bad):
                 s.preset_key(bad)
+        with self.assertRaises(FileNotFoundError):  # the DS1 of a map path that leads out of the project
+            s.ds1_for_preset("data/hd/env/preset/../../../global/tiles/act1/town/townn1.json")
         for name in ("CON", "nul", "com1", "LPT9.x"):
             self.assertTrue(s.reserved_name(name), name)
             with self.assertRaises(ValueError):

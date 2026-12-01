@@ -55,10 +55,22 @@ $("#btn-top").addEventListener("click", toggleTopView);
 $("#btn-test").addEventListener("click", startTest);
 // ---------- export dialog: mod info, check, optional upload zip ----------
 const EXPORT_FIELDS = ["name", "title", "version", "author", "description", "website"];
-async function runCheck() {
+let checkRun = null;  // the running check: Export waits for it, so its errors are counted
+function runCheck() {
+  checkRun = runCheckNow();
+  return checkRun;
+}
+async function runCheckNow() {
   const box = $("#ex-check");
   box.textContent = tr("Checking …");
-  const r = await (await fetch(api("check"))).json();
+  let r;
+  try { r = await (await fetch(api("check"))).json(); } catch { r = null; }
+  if (!r || !Array.isArray(r.problems)) {
+    box.innerHTML = "";
+    const d = Object.assign(document.createElement("div"), { className: "error", textContent: "✗ " + tr("The check could not run: {0}").replace("{0}", r?.error || tr("No connection to the editor program")) });
+    box.append(d);
+    return [];
+  }
   const probs = [...r.problems];
   if (dirty) probs.unshift({ level: "warn", text: tr("The open map has unsaved changes (only saved work is exported)") });
   box.textContent = "";
@@ -71,7 +83,7 @@ async function runCheck() {
     const icon = document.createElement("span");
     icon.textContent = p.level === "error" ? "✗ " : "! ";
     const text = document.createElement("span");
-    text.textContent = p.text;  // own node, so the language module can translate it
+    text.textContent = p.text;  // as text (map names and file paths come from the project)
     d.append(icon, text);
     const m = /^([\w./-]+\.json):/.exec(p.text);
     if (m && presets.includes("data/hd/env/preset/" + m[1])) {
@@ -96,6 +108,7 @@ $("#ex-cancel").addEventListener("click", () => $("#export-dialog").classList.ad
 $("#ex-recheck").addEventListener("click", runCheck);
 $("#ex-open").addEventListener("click", () => postJSON("reveal"));
 $("#ex-go").addEventListener("click", async () => {
+  if (checkRun) await checkRun;  // an export clicked while the check still runs counts its errors too
   const errors = [...document.querySelectorAll("#ex-check .error")].length;
   if (errors && !confirm(tr("The check found {0} error(s). Export anyway?").replace("{0}", errors))) return;
   const infoBody = Object.fromEntries(EXPORT_FIELDS.map((k) => [k, $("#ex-" + k).value]));
@@ -118,7 +131,9 @@ window.addEventListener("keydown", (e) => {
   const t = e.target;
   // Esc in a field of a dialog closes the dialog
   if (e.key === "Escape" && t?.closest?.(".dialog:not(.hidden)")) { t.closest(".dialog").classList.add("hidden"); return; }
-  if (t && (["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(t.tagName) || t.isContentEditable)) return;
+  if (t && (["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName) || t.isContentEditable)) return;
+  // a button keeps the focus after a click: only Space and Enter belong to it, the other shortcuts still work
+  if (t && t.tagName === "BUTTON" && (e.key === " " || e.key === "Enter")) return;
   if (e.altKey || e.metaKey) return;
   if (document.querySelector(".dialog:not(.hidden), #modal:not(.hidden)") && e.key !== "Escape") return;  // a dialog is open
   const ev = e;
@@ -400,7 +415,8 @@ async function downloadUpdate(info) {
   const r = await postJSON("update/download");
   if (!r.ok) return updateMessage(tr("Update failed: {0}").replace("{0}", r.data.error));
   const poll = async () => {
-    const s = await (await fetch(api("update/state"))).json();
+    let s;
+    try { s = await (await fetch(api("update/state"))).json(); } catch { setTimeout(poll, 2000); return; }  // busy: ask again
     if (s.phase === "downloading") {
       const pct = s.total ? Math.round((100 * s.done) / s.total) : 0;
       updateMessage(tr("Downloading update … {0} %").replace("{0}", pct));
@@ -433,7 +449,9 @@ setTimeout(() => { if (options.checkUpdates) checkForUpdate(); }, 3000);
 // ---------- NPC creator (tools/npc_creator.py, plugin/npc.cpp) ----------
 let npcData = null;
 let npcSel = -1;
+let npcDirty = false;  // edits not saved yet: opening the tab again must not drop them
 async function loadNpcs() {
+  if (npcData && npcDirty) return;
   npcData = await (await fetch(api("npcs"))).json();
   const look = $("#npc-look"), trade = $("#npc-trade");
   look.textContent = "";
@@ -480,12 +498,12 @@ function renderStages() {
     const label = document.createElement("span");
     label.textContent = "From quest stage";
     const num = Object.assign(document.createElement("input"), { type: "number", min: 0, max: 99, value: st.stage });
-    num.addEventListener("input", () => { st.stage = +num.value || 0; });
+    num.addEventListener("input", () => { st.stage = +num.value || 0; npcDirty = true; });
     const del = Object.assign(document.createElement("button"), { textContent: tr("Remove") });
-    del.addEventListener("click", () => { n.stages.splice(k, 1); renderStages(); });
+    del.addEventListener("click", () => { n.stages.splice(k, 1); npcDirty = true; renderStages(); });
     row.append(label, num, del);
     const text = Object.assign(document.createElement("textarea"), { rows: 4, value: st.text });
-    text.addEventListener("input", () => { st.text = text.value; });
+    text.addEventListener("input", () => { st.text = text.value; npcDirty = true; });
     div.append(row, text);
     box.append(div);
   });
@@ -496,10 +514,12 @@ $("#npc-stage-add").addEventListener("click", () => {
   n.stages = n.stages || [];
   const last = n.stages.length ? n.stages[n.stages.length - 1].stage : 0;
   n.stages.push({ stage: last + 1, text: "" });
+  npcDirty = true;
   renderStages();
 });
 function formToNpc() {
   if (npcSel < 0) return;
+  npcDirty = true;
   const n = npcData.npcs[npcSel];
   n.name = $("#npc-name").value;
   n.look = $("#npc-look").value;
@@ -513,19 +533,23 @@ for (const id of ["#npc-name", "#npc-look", "#npc-role", "#npc-trade", "#npc-tex
 $("#npc-new").addEventListener("click", () => {
   if (!npcData) return;
   npcData.npcs.push({ name: tr("New NPC"), look: "charsi", role: "talk", trade_like: "charsi", text: "" });
+  npcDirty = true;
   selectNpc(npcData.npcs.length - 1);
 });
 $("#npc-remove").addEventListener("click", () => {
   if (npcSel < 0) return;
   npcData.npcs[npcSel].removed = true;
+  npcDirty = true;
   npcSel = -1;
   renderNpcs();
 });
 $("#npc-save").addEventListener("click", async () => {
+  if (!npcData) return;
   formToNpc();
   const r = await postJSON("npcs", {}, { npcs: npcData.npcs });
   if (!r.ok) return setStatus(tr("NPCs not saved: {0}").replace("{0}", r.data.error));
-  npcData.npcs = r.data.npcs;
+  npcData.npcs = r.data.npcs;  // same order (removed NPCs stay as hidden entries)
+  npcDirty = false;
   renderNpcs();
   setStatus(tr("NPCs saved; place them with Add game object, then export"));
 });

@@ -143,7 +143,7 @@ $("#proj-info").addEventListener("click", () => { document.querySelector('.tab[d
 $("#sel-info").addEventListener("click", () => $("#props").scrollIntoView({ block: "start" }));
 // errors in red
 function markStatusError(t) {
-  statusEl.classList.toggle("error", /\b(error|failed|fehler|fehlgeschlagen)\b/i.test(String(t)));
+  statusEl.classList.toggle("error", /\b(error|failed)\b/i.test(String(t)));
 }
 
 // ---------- the light symbols take the colour of their light ----------
@@ -172,8 +172,10 @@ $("#ex-zip").addEventListener("change", () => localStorage.setItem("exZip", $("#
 // ---------- options to a file and back ----------
 $("#opt-save").addEventListener("click", () => {
   const data = { options, keyMap, snap: ["snap-t", "snap-r", "snap-s"].map((id) => $("#" + id).value) };
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })), download: "d2r-editor-options.json" });
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: "d2r-editor-options.json" });
   a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);  // the download has the file by then
   setStatus(tr("Options saved as d2r-editor-options.json (downloads folder)"));
 });
 $("#opt-load").addEventListener("click", () => $("#opt-file").click());
