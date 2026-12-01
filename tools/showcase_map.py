@@ -204,7 +204,6 @@ for n in npcs:
         objs.append({"type": 1, "id": e["id"], "x": sx, "y": sy, "flags": 0})
         sx += 5
 if FLOOR:
-    import math  # noqa: E402
     xs = [o["x"] * 2 for o in objs] + [X0]
     zs = [o["y"] * 2 for o in objs] + [Z0]
     x_lo, x_hi = min(xs) - 10, max(max(xs), X0 + 280) + 10

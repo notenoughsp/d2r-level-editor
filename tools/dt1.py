@@ -12,7 +12,6 @@ Subtile flag bits: 0x01 block walk, 0x02 block light/line of sight, 0x04 block j
   python -I dt1.py info <file.dt1>
 """
 import struct
-import sys
 
 
 class DT1:
