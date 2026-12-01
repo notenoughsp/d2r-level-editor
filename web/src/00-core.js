@@ -6,16 +6,16 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
-import { initI18n, locale, tr } from "./i18n.js?v=64";
-
-initI18n();
+const locale = () => "en-GB";  // dates and times (the editor is English only)
 const $ = (s) => document.querySelector(s);
+// text for innerHTML: names and paths come from map files and the project
+const escHtml = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const statusEl = $("#status");
 let statusTimer = null;
 const statusLog = [];  // the last messages (a click on the status line shows them)
 const setStatus = (t) => {
   statusEl.textContent = t;
-  try { statusEl.title = t ? `${tr(String(t))} · ${tr("Click: earlier messages")}` : ""; } catch { /* during start-up */ }
+  statusEl.title = t ? `${t} · Click: earlier messages` : "";
   try { markStatusError(t); } catch { /* during start-up */ }
   if (t) { statusLog.push([new Date().toLocaleTimeString(), t]); if (statusLog.length > 60) statusLog.shift(); }
   try { const top = undoStack[undoStack.length - 1]; if (top && !top.label) { top.label = t; updateUndoButtons(); } } catch { /* during start-up */ }
@@ -39,7 +39,7 @@ async function postJSON(path, params, body) {
     });
   } catch {
     serverLost();
-    return { ok: false, data: { error: tr("No connection to the editor program") } };
+    return { ok: false, data: { error: "No connection to the editor program" } };
   }
   return { ok: res.ok, data: await res.json().catch(() => ({ error: `HTTP ${res.status}` })) };
 }
@@ -70,7 +70,7 @@ scene.add(grid);
 const tileGrid = new THREE.GridHelper(1000, 100, 0x5a4d36, 0x3a3326);  // a clearer line every tile (10 units)
 tileGrid.position.y = -0.04;
 scene.add(tileGrid);
-// the reach of selected lights (11-polish.js fills it)
+// the reach of selected lights (11-selection-commands.js fills it)
 const radiusGroup = new THREE.Group();
 scene.add(radiusGroup);
 let radiusFor = null;

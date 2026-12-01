@@ -533,9 +533,8 @@ function updateSceneInfo() {
   const helpers = doc.entities.filter((e) => !modelFileOf(e) && !comp(e, "PrefabPlacementDefinitionComponent")).length;
   updateTitle();
   const shortName = presetPath ? presetPath.replace("data/hd/env/preset/", "") : doc.name;
-  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");  // names come from the map file
-  $("#scene-info").innerHTML = `<b>${esc(shortName)}</b><br>${doc.entities.length} objects: ${models} models, ${helpers} helper objects<br>` +
-    `Biome: ${esc(doc.biomeFilename || "-")}<br>${dirty ? "<span style='color:#c7a35a'>unsaved</span>" : "saved"}`;
+  $("#scene-info").innerHTML = `<b>${escHtml(shortName)}</b><br>${doc.entities.length} objects: ${models} models, ${helpers} helper objects<br>` +
+    `Biome: ${escHtml(doc.biomeFilename || "-")}<br>${dirty ? "<span style='color:#c7a35a'>unsaved</span>" : "saved"}`;
 }
 
 // a text with the search hit marked (case ignored)

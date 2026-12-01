@@ -32,7 +32,7 @@ async function showPreview(path) {
   const r = Math.max(size.x, size.y, size.z) || 1;
   previewCamera.position.set(0, r * 0.6, r * 1.9).multiplyScalar(previewZoom);
   previewCamera.lookAt(0, 0, 0);
-  $("#preview-info").textContent = `${path.replace("data/hd/", "")} · ${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} (${(size.x / 10).toFixed(1)} × ${(size.z / 10).toFixed(1)} ${tr("tiles")}) · ${triangles(inner).toLocaleString(locale())} ${tr("triangles")}`;
+  $("#preview-info").textContent = `${path.replace("data/hd/", "")} · ${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} (${(size.x / 10).toFixed(1)} × ${(size.z / 10).toFixed(1)} tiles) · ${triangles(inner).toLocaleString(locale())} triangles`;
 }
 // drag the preview to turn the model, wheel to zoom; it turns by itself again after 3 s
 let previewDrag = null, previewTouched = 0, previewZoom = 1;
@@ -71,9 +71,8 @@ renderPreview();
 // ---------- in-game test ----------
 function modalShow(title, text) {
   $("#modal-title").textContent = title;
-  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   $("#modal-body").innerHTML = text.split("\n").map((l) =>
-    l.startsWith("PASS") ? `<span class="pass">${esc(l)}</span>` : l.startsWith("FAIL") ? `<span class="fail">${esc(l)}</span>` : esc(l)).join("\n");
+    l.startsWith("PASS") ? `<span class="pass">${escHtml(l)}</span>` : l.startsWith("FAIL") ? `<span class="fail">${escHtml(l)}</span>` : escHtml(l)).join("\n");
   $("#modal").classList.remove("hidden");
 }
 $("#modal-close").onclick = () => $("#modal").classList.add("hidden");
@@ -122,7 +121,7 @@ async function explodePrefab() {
   let sub = null;
   try { sub = await (await fetch(api("preset", { path: pf.prefab }))).json(); } catch { /* not reachable */ }
   // a prefab that could not be read is not removed (it would leave nothing in its place)
-  if (!sub || !Array.isArray(sub.entities) || !sub.entities.length) return setStatus(tr("The prefab could not be read: {0}").replace("{0}", pf.prefab));
+  if (!sub || !Array.isArray(sub.entities) || !sub.entities.length) return setStatus("The prefab could not be read: {0}".replace("{0}", pf.prefab));
   if (primary() !== o) return;  // the selection changed while the prefab loaded
   beginEdit();
   o.updateMatrix();
@@ -200,10 +199,10 @@ function renderObjectList() {
   for (const ent of doc.entities) { const k = kindOf(ent)[1]; kinds.set(k, (kinds.get(k) || 0) + 1); }
   const ks = $("#object-kind"), want = ks.value;
   ks.textContent = "";
-  ks.append(new Option(tr("All kinds ({0})").replace("{0}", doc.entities.length), ""));
-  ks.append(new Option(tr("Only the selected ({0})").replace("{0}", selection.length), "__sel"));
-  if (lockedIds?.size) ks.append(new Option(tr("Only the locked ({0})").replace("{0}", lockedIds.size), "__lock"));
-  for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) ks.append(new Option(`${tr(k)} (${n})`, k));
+  ks.append(new Option("All kinds ({0})".replace("{0}", doc.entities.length), ""));
+  ks.append(new Option("Only the selected ({0})".replace("{0}", selection.length), "__sel"));
+  if (lockedIds?.size) ks.append(new Option("Only the locked ({0})".replace("{0}", lockedIds.size), "__lock"));
+  for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) ks.append(new Option(`${k} (${n})`, k));
   ks.value = kinds.has(want) || want === "__sel" || (want === "__lock" && lockedIds?.size) ? want : "";
   const order = $("#object-sort").value;
   const selIds = new Set(selection.map((o) => o.userData.entity.id));
@@ -216,8 +215,8 @@ function renderObjectList() {
   }
   for (const ent of list) {
     const [icon, kind] = kindOf(ent);
-    // the kind can be searched in the shown language too (e.g. "Licht" for lights)
-    if (f && !matches(`${ent.name} ${kind} ${tr(kind)}`, f)) continue;
+    // the kind can be searched too (e.g. "light")
+    if (f && !matches(`${ent.name} ${kind}`, f)) continue;
     if (shown >= options.maxListEntries) { shown += 1; continue; }  // the list is capped, the count stays right
     shown += 1;
     const li = document.createElement("li");
@@ -227,7 +226,7 @@ function renderObjectList() {
     const tp = comp(ent, "TransformDefinitionComponent")?.position;
     if (tp) li.title = `${ent.name} · x ${(+tp.x).toFixed(1)}  z ${(+tp.z).toFixed(1)}`;
     if (hiddenIds.has(ent.id)) li.classList.add("hidden-obj");
-    if (lockedIds?.has(ent.id)) { li.classList.add("locked-obj"); li.title = tr("Locked (Ctrl+Shift+L unlocks all)"); }
+    if (lockedIds?.has(ent.id)) { li.classList.add("locked-obj"); li.title = "Locked (Ctrl+Shift+L unlocks all)"; }
     li.onclick = (e) => {
       const o = entityObjects.get(ent.id);
       if (!o || o.userData.terrain) return;
@@ -268,16 +267,14 @@ $("#object-select-all").addEventListener("click", () => {
   const ids = [...document.querySelectorAll("#object-list li")].map((li) => +li.dataset.id);
   const objs = ids.map((id) => entityObjects.get(id)).filter((o) => o && o.visible && !o.userData.terrain);
   select(objs);
-  setStatus(tr("{0} object(s) selected").replace("{0}", objs.length));
+  setStatus("{0} object(s) selected".replace("{0}", objs.length));
 });
 
 // ---------- place at the mouse cursor ----------
 let cursorGround = null;
 let previewPath = null;
 function trackCursor(e) {
-  const r = renderer.domElement.getBoundingClientRect();
-  const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(p, camera);
+  aimAt(e);
   cursorGround = groundHit(raycaster.ray);
 }
 // Where a view ray meets the ground: first the plane at height 0, then a few steps onto the

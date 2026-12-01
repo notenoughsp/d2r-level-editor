@@ -25,7 +25,7 @@ window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus()
 // The Snap button says what is set: "Snap 0.5 ▾" or "Snap off ▾".
 function updateSnapLabel() {
   const on = $("#snap").checked;
-  $("#btn-snap").textContent = `${tr("Snap")} ${on ? $("#snap-t").value : tr("off")} ▾`;
+  $("#btn-snap").textContent = `Snap ${on ? $("#snap-t").value : "off"} ▾`;
   $("#btn-snap").classList.toggle("active", on);
 }
 for (const id of ["snap", "snap-t", "snap-r", "snap-s"]) {
@@ -54,7 +54,7 @@ function setPanelFolded(side, folded) {
   const btn = sp.querySelector(".fold-btn");
   const pointsLeft = (side === "left") !== folded;
   btn.textContent = pointsLeft ? "‹" : "›";
-  btn.title = tr(folded ? "Show the panel (\\ both panels)" : "Fold the panel away (\\ both panels)");
+  btn.title = (folded ? "Show the panel (\\ both panels)" : "Fold the panel away (\\ both panels)");
   localStorage.setItem("fold:" + side, folded ? "1" : "0");
 }
 for (const sp of document.querySelectorAll(".splitter")) {

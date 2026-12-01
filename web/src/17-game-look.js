@@ -67,6 +67,7 @@ function applyGameLight() {
     if (o) dir.applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w));
     if (dir.y > 0) dir.negate();  // the light shines down onto the map
     lookKey.userData.dir = dir.normalize();
+    shadowAt.x = NaN;  // another time of day: the shadows are drawn again at once
   }
   lookPlayer.visible = true;
   lookPlayer.intensity = Math.min(60, v.playerPower / 60);
@@ -79,10 +80,7 @@ function updateGameLook() {
   if (scene.userData.border) scene.userData.border.visible = false;  // the map border is no part of the game
   const t = orbit.target;
   lookPlayer.position.set(t.x, t.y + 7, t.z);
-  if (lookKey.visible) {
-    lookKey.target.position.copy(t);
-    lookKey.position.copy(t).addScaledVector(lookKey.userData.dir, -150);
-  }
+  updateLookShadows(t);
   if (performance.now() - gameLook.tick < 400) return;
   gameLook.tick = performance.now();
   gameLookObjects(true);  // also for a map opened meanwhile
@@ -141,7 +139,7 @@ function setGameLook(on) {
     setLookShadows(true);
     gameCamera();
     if (doc && doc.biomeFilename !== gameLook.biome) loadGameVis(doc.biomeFilename).then(() => gameLook.on && applyGameLight());
-    setStatus(tr("Game look: light and camera as in the game (only the view)"));
+    setStatus("Game look: light and camera as in the game (only the view)");
   } else {
     setWalk(false);
     const s = gameLook.saved;
@@ -165,7 +163,7 @@ function setGameLook(on) {
     stampShade.value = 1;
     if (scene.userData.border) scene.userData.border.visible = options.showBorder !== false;
     for (const l of lookFires) l.visible = false;
-    setStatus(tr("Game look off"));
+    setStatus("Game look off");
   }
   $("#btn-gamelook").classList.toggle("active", on);
 }
@@ -196,9 +194,27 @@ lookKey.shadow.mapSize.set(4096, 4096);
 Object.assign(lookKey.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 1, far: 500 });
 lookKey.shadow.bias = -0.0006;
 lookKey.shadow.normalBias = 0.4;
+// The shadow map is the costliest part of a frame (a second drawing of every mesh). It is drawn
+// again only when the light moved or a moment passed (animated figures, edited objects); the light
+// follows the view centre in steps, so panning does not redraw it every frame (and edges stay still).
+const SHADOW_STEP = 8, SHADOW_EVERY_MS = 200;
+const shadowAt = { x: NaN, z: NaN, time: 0 };
+function updateLookShadows(t) {
+  if (!lookKey.visible) return;
+  const x = Math.round(t.x / SHADOW_STEP) * SHADOW_STEP, z = Math.round(t.z / SHADOW_STEP) * SHADOW_STEP;
+  const now = performance.now();
+  if (x === shadowAt.x && z === shadowAt.z && now - shadowAt.time < SHADOW_EVERY_MS) return;
+  lookKey.target.position.set(x, t.y, z);
+  lookKey.position.copy(lookKey.target.position).addScaledVector(lookKey.userData.dir, -150);
+  renderer.shadowMap.needsUpdate = true;
+  Object.assign(shadowAt, { x, z, time: now });
+}
 function setLookShadows(on) {
   renderer.shadowMap.enabled = on;
   renderer.shadowMap.type = THREE.PCFShadowMap;  // three.js r187 has no PCFSoftShadowMap any more
+  renderer.shadowMap.autoUpdate = !on;  // in the game look: drawn when needed (updateLookShadows)
+  renderer.shadowMap.needsUpdate = true;
+  shadowAt.x = NaN;
   lookKey.castShadow = on;
   scene.traverse((o) => { if (o.isMesh && o.material) { for (const m of [].concat(o.material)) m.needsUpdate = true; } });
   if (on) shadowNewMeshes(true);
@@ -312,10 +328,10 @@ async function setWalk(on) {
     if (walk.hero) scene.remove(walk.hero);
     walk.hero = null;
     walk.keys.clear();
-    setStatus(tr("Walking off"));
+    setStatus("Walking off");
     return;
   }
-  setStatus(tr("Walk with W A S D (Shift: walk slowly), Esc ends it"));
+  setStatus("Walk with W A S D (Shift: walk slowly), Esc ends it");
   const g = await loadWalkHero();
   if (!g || !walk.on) return;
   const hero = new THREE.Group();
@@ -403,5 +419,5 @@ function walkBlocked(x, z) {
 $("#walk-coll").checked = localStorage.getItem("walk:coll") !== "0";
 $("#walk-coll").addEventListener("change", () => {
   localStorage.setItem("walk:coll", $("#walk-coll").checked ? "1" : "0");
-  setStatus(tr($("#walk-coll").checked ? "Walking with collision (K)" : "Walking without collision (K)"));
+  setStatus(($("#walk-coll").checked ? "Walking with collision (K)" : "Walking without collision (K)"));
 });

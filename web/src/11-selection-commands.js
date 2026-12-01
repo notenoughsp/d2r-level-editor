@@ -5,13 +5,13 @@ function invertSelection() {
   const all = [...entityObjects.values()].filter((o) => o.visible && !o.userData.terrain && !now.has(o) && pickable(o) &&
     (showHelpers || !(o.children[0] && o.children[0].userData.helper)));
   select(all);
-  setStatus(tr("{0} object(s) selected").replace("{0}", all.length));
+  setStatus("{0} object(s) selected".replace("{0}", all.length));
 }
 // , and . turn the selection around the vertical axis by the rotation snap (each object around itself)
 function turnSelection(sign) {
   const deg = (+$("#snap-r").value || 15) * sign;
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
-  return transformSelection((o) => o.quaternion.premultiply(q), tr("Turned by {0}°").replace("{0}", deg));
+  return transformSelection((o) => o.quaternion.premultiply(q), "Turned by {0}°".replace("{0}", deg));
 }
 async function duplicateAtCursor() {
   if (!selection.length || !cursorGround) return;
@@ -25,14 +25,14 @@ function copySelectionTo(key) {
 }
 async function pasteInPlace() {
   const clip = stored("d2r-clipboard", null);
-  if (!clip || !doc) return setStatus(tr("The clipboard is empty"));
+  if (!clip || !doc) return setStatus("The clipboard is empty");
   await paste(clip, true);
 }
 async function copyPosition() {
   const p = primary()?.position || (gameSel && gameSel.position);
   if (!p) return;
   const text = `${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`;
-  try { await navigator.clipboard.writeText(text); setStatus(tr("Position copied: {0}").replace("{0}", text)); }
+  try { await navigator.clipboard.writeText(text); setStatus("Position copied: {0}".replace("{0}", text)); }
   catch { setStatus(text); }
 }
 
@@ -83,10 +83,10 @@ function syncTileGrid() {
 }
 
 // ---------- the status line remembers: a click shows the last messages ----------
-$("#status").title = tr("Click: earlier messages");
+$("#status").title = "Click: earlier messages";
 $("#status").addEventListener("click", () => {
-  const lines = statusLog.slice().reverse().map(([time, text]) => `${time}  ${tr(text)}`);
-  modalShow(tr("Earlier messages"), lines.join("\n") || tr("No messages yet"));
+  const lines = statusLog.slice().reverse().map(([time, text]) => `${time}  ${text}`);
+  modalShow("Earlier messages", lines.join("\n") || "No messages yet");
 });
 
 // ---------- map tabs: right click closes the other tabs ----------
@@ -94,7 +94,7 @@ $("#map-tabs").addEventListener("contextmenu", async (e) => {
   const tab = e.target.closest(".map-tab");
   if (!tab) return;
   e.preventDefault();
-  if (mapTabs.length < 2 || !confirm(tr("Close the other tabs? (unsaved work stays as a draft)"))) return;
+  if (mapTabs.length < 2 || !confirm("Close the other tabs? (unsaved work stays as a draft)")) return;
   const keep = tab.title;
   if (keep !== presetPath) await switchTab(keep);  // the map that was open is kept as a draft
   for (const t of [...mapTabs]) if (t.path !== keep) await closeTab(t.path);
@@ -109,12 +109,12 @@ const PALETTE_BUTTONS = [
 const PALETTE_KEYS = [["Home", "The whole map"], ["Invert", "Invert the selection"], ["PasteInPlace", "Paste at the original places"]];
 function paletteCommands(ql) {
   const out = [];
-  for (const [key, label] of KEY_ACTIONS) if (matches(`${tr(label)} ${label}`, ql))
-    out.push({ kind: "Command", label: `${tr(label)}  (${(keyMap[key] || key).toUpperCase()})`, run: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: keyMap[key] || key })) });
-  for (const [id, label] of PALETTE_BUTTONS) if ($("#" + id) && matches(`${tr(label)} ${label}`, ql))
-    out.push({ kind: "Command", label: tr(label), run: () => $("#" + id).click() });
+  for (const [key, label] of KEY_ACTIONS) if (matches(`${label}`, ql))
+    out.push({ kind: "Command", label: `${label}  (${(keyMap[key] || key).toUpperCase()})`, run: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: keyMap[key] || key })) });
+  for (const [id, label] of PALETTE_BUTTONS) if ($("#" + id) && matches(`${label}`, ql))
+    out.push({ kind: "Command", label: label, run: () => $("#" + id).click() });
   const fns = { Home: viewWholeMap, Invert: invertSelection, PasteInPlace: pasteInPlace };
-  for (const [k, label] of PALETTE_KEYS) if (matches(`${tr(label)} ${label}`, ql)) out.push({ kind: "Command", label: tr(label), run: fns[k] });
+  for (const [k, label] of PALETTE_KEYS) if (matches(`${label}`, ql)) out.push({ kind: "Command", label: label, run: fns[k] });
   return out;
 }
 // "120 45" or "120, 45": world units x z; "tile 12 4": the middle of that tile
@@ -123,5 +123,5 @@ function paletteCoords(q) {
   if (!m || !root) return [];
   const tile = !!m[1];
   const x = tile ? +m[2] * 10 + 5 : +m[2], z = tile ? +m[3] * 10 + 5 : +m[3];
-  return [{ kind: "Go to", label: `x ${x}  z ${z}` + (tile ? `  (${tr("tile")} ${m[2]},${m[3]})` : ""), run: () => flyTo(new THREE.Vector3(x, groundHeight(x, z) || 0, z), 40) }];
+  return [{ kind: "Go to", label: `x ${x}  z ${z}` + (tile ? `  (tile ${m[2]},${m[3]})` : ""), run: () => flyTo(new THREE.Vector3(x, groundHeight(x, z) || 0, z), 40) }];
 }

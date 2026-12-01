@@ -62,20 +62,20 @@ function runCheck() {
 }
 async function runCheckNow() {
   const box = $("#ex-check");
-  box.textContent = tr("Checking …");
+  box.textContent = "Checking …";
   let r;
   try { r = await (await fetch(api("check"))).json(); } catch { r = null; }
   if (!r || !Array.isArray(r.problems)) {
     box.innerHTML = "";
-    const d = Object.assign(document.createElement("div"), { className: "error", textContent: "✗ " + tr("The check could not run: {0}").replace("{0}", r?.error || tr("No connection to the editor program")) });
+    const d = Object.assign(document.createElement("div"), { className: "error", textContent: "✗ " + "The check could not run: {0}".replace("{0}", r?.error || "No connection to the editor program") });
     box.append(d);
     return [];
   }
   const probs = [...r.problems];
-  if (dirty) probs.unshift({ level: "warn", text: tr("The open map has unsaved changes (only saved work is exported)") });
+  if (dirty) probs.unshift({ level: "warn", text: "The open map has unsaved changes (only saved work is exported)" });
   box.textContent = "";
   if (!probs.length) {
-    box.innerHTML = `<div class="ok">✓ ${tr("No problems found")} (${tr("{0} edited map(s)").replace("{0}", r.maps)})</div>`;
+    box.innerHTML = `<div class="ok">✓ No problems found (${"{0} edited map(s)".replace("{0}", r.maps)})</div>`;
   }
   for (const p of probs) {
     const d = document.createElement("div");
@@ -88,7 +88,7 @@ async function runCheckNow() {
     const m = /^([\w./-]+\.json):/.exec(p.text);
     if (m && presets.includes("data/hd/env/preset/" + m[1])) {
       d.classList.add("link");
-      d.title = tr("Click: open this map");
+      d.title = "Click: open this map";
       d.onclick = () => { $("#export-dialog").classList.add("hidden"); openPreset("data/hd/env/preset/" + m[1]); };
     }
     box.append(d);
@@ -110,19 +110,19 @@ $("#ex-open").addEventListener("click", () => postJSON("reveal"));
 $("#ex-go").addEventListener("click", async () => {
   if (checkRun) await checkRun;  // an export clicked while the check still runs counts its errors too
   const errors = [...document.querySelectorAll("#ex-check .error")].length;
-  if (errors && !confirm(tr("The check found {0} error(s). Export anyway?").replace("{0}", errors))) return;
+  if (errors && !confirm("The check found {0} error(s). Export anyway?".replace("{0}", errors))) return;
   const infoBody = Object.fromEntries(EXPORT_FIELDS.map((k) => [k, $("#ex-" + k).value]));
   localStorage.setItem("modName", infoBody.name);
   $("#ex-go").disabled = true;
-  $("#ex-result").textContent = tr("Exporting …");
+  $("#ex-result").textContent = "Exporting …";
   try {
     const r = await postJSON("export", {}, { info: infoBody, zip: $("#ex-zip").checked });
-    if (!r.ok) { $("#ex-result").textContent = tr("Export failed: {0}").replace("{0}", r.data.error); return; }
-    let msg = tr("Exported: {0} file(s) to {1}").replace("{0}", r.data.files).replace("{1}", r.data.mod);
-    if (r.data.zip) msg += "\n" + tr("Zip for uploading: {0}").replace("{0}", r.data.zip);
+    if (!r.ok) { $("#ex-result").textContent = "Export failed: {0}".replace("{0}", r.data.error); return; }
+    let msg = "Exported: {0} file(s) to {1}".replace("{0}", r.data.files).replace("{1}", r.data.mod);
+    if (r.data.zip) msg += "\n" + "Zip for uploading: {0}".replace("{0}", r.data.zip);
     $("#ex-result").textContent = msg;
     $("#ex-open").classList.toggle("hidden", !r.data.zip);
-    setStatus(tr("Exported: {0} file(s) to {1}").replace("{0}", r.data.files).replace("{1}", r.data.mod));
+    setStatus("Exported: {0} file(s) to {1}".replace("{0}", r.data.files).replace("{1}", r.data.mod));
     noteExport(infoBody.name);
   } finally { $("#ex-go").disabled = false; }
 });
@@ -172,7 +172,7 @@ window.addEventListener("keydown", (e) => {
     options.gizmoSize = Math.max(0.3, Math.min(3, +(options.gizmoSize + (ev.key === "+" ? 0.1 : -0.1)).toFixed(1)));
     gizmo.size = options.gizmoSize;
     localStorage.setItem("options", JSON.stringify(options));
-    return setStatus(tr("Handle size {0}").replace("{0}", options.gizmoSize));
+    return setStatus("Handle size {0}".replace("{0}", options.gizmoSize));
   }
   if (ev.key.length === 1) {
     let key = ev.key.toLowerCase();
@@ -185,7 +185,7 @@ window.addEventListener("keydown", (e) => {
   else if (e.key === "p" && e.shiftKey && previewPath) scatter(cursorGround ? cursorGround.clone() : null);
   else if (e.key === "p" && previewPath && cursorGround) placeModel(previewPath, cursorGround.clone());
   else if (["1", "2", "3", "4"].includes(e.key)) { if (e.ctrlKey) { e.preventDefault(); storeView(e.key); } else recallView(e.key); }
-  else if (e.key === "l" && !e.ctrlKey) { setSpace(gizmo.space !== "local"); setStatus(tr(gizmo.space === "local" ? "Gizmo: object axes" : "Gizmo: world axes")); }
+  else if (e.key === "l" && !e.ctrlKey) { setSpace(gizmo.space !== "local"); setStatus((gizmo.space === "local" ? "Gizmo: object axes" : "Gizmo: world axes")); }
   else if (e.key === "m") toggleRuler();
   else if (e.key === "n") toggleMinimap();
   else if (e.key === "c" && !e.ctrlKey) toggleCompare();
@@ -211,7 +211,7 @@ window.addEventListener("keydown", (e) => {
   else if (e.key === "Delete") { if (gameSel) deleteGameObject(gameSel.userData.gameIndex); else removeSelected(); }
   else if (e.key === "o") addGameObject(cursorGround ? cursorGround.clone() : null);
   else if (e.ctrlKey && e.key === "k") { e.preventDefault(); openPalette(); }
-  else if (e.key === "Escape" && flight) { flight = null; setStatus(tr("Camera flight stopped")); }
+  else if (e.key === "Escape" && flight) { flight = null; setStatus("Camera flight stopped"); }
   else if (e.key === "Escape" && measuring) toggleRuler();
   else if (e.key === "Escape" && brushOn) toggleScatterBrush();
   else if (e.key === "Escape" && stampOn) toggleStampBrush();
@@ -248,7 +248,7 @@ function renderPresets() {
   const favs = f ? [] : favMaps().filter((p) => presets.includes(p));
   if (favs.length) {
     const head = document.createElement("li");
-    head.className = "list-head"; head.setAttribute("translate", "yes");
+    head.className = "list-head";
     head.textContent = "Favourites";
     ul.appendChild(head);
     for (const p of favs) {
@@ -264,9 +264,9 @@ function renderPresets() {
   const recent = f ? [] : recentMaps().filter((p) => presets.includes(p));
   if (recent.length) {
     const head = document.createElement("li");
-    head.className = "list-head"; head.setAttribute("translate", "yes");
+    head.className = "list-head";
     head.textContent = "Recently opened";
-    const clr = Object.assign(document.createElement("button"), { className: "list-clear", textContent: "✕", title: tr("Clear the list") });
+    const clr = Object.assign(document.createElement("button"), { className: "list-clear", textContent: "✕", title: "Clear the list" });
     clr.onclick = (e) => { e.stopPropagation(); clearRecentMaps(); };
     head.append(clr);
     ul.appendChild(head);
@@ -279,7 +279,7 @@ function renderPresets() {
       ul.appendChild(li);
     }
     const all = document.createElement("li");
-    all.className = "list-head"; all.setAttribute("translate", "yes");
+    all.className = "list-head";
     all.textContent = "All maps";
     ul.appendChild(all);
   }
@@ -290,7 +290,7 @@ function renderPresets() {
     if (onlyEdited && !editedMaps.has(p)) continue;
     const li = document.createElement("li");
     li.append(starFor(p), marked(short, f));
-    if (localStorage.getItem(`note:${window.projectName || ""}:${p}`)) li.append(Object.assign(document.createElement("span"), { className: "map-note-mark", textContent: " ✎", title: tr("This map has a note") }));
+    if (localStorage.getItem(`note:${window.projectName || ""}:${p}`)) li.append(Object.assign(document.createElement("span"), { className: "map-note-mark", textContent: " ✎", title: "This map has a note" }));
     li.dataset.path = p;
     li.title = p;
     if (editedMaps.has(p)) li.classList.add("edited");
@@ -301,8 +301,8 @@ function renderPresets() {
 $("#preset-filter").addEventListener("input", () => { renderPresets(); countMaps(); });
 function countMaps() {
   const n = document.querySelectorAll("#preset-list li[data-path]").length;
-  $("#preset-filter").title = tr("{0} of {1} maps").replace("{0}", n).replace("{1}", presets.length);
-  $("#preset-count").textContent = $("#preset-filter").value ? tr("{0} of {1} maps").replace("{0}", n).replace("{1}", presets.length) : tr("{0} maps").replace("{0}", presets.length);
+  $("#preset-filter").title = "{0} of {1} maps".replace("{0}", n).replace("{1}", presets.length);
+  $("#preset-count").textContent = $("#preset-filter").value ? "{0} of {1} maps".replace("{0}", n).replace("{1}", presets.length) : "{0} maps".replace("{0}", presets.length);
 }
 
 let modelTimer = null;
@@ -369,7 +369,7 @@ async function searchModels() {
   }
 }
 
-window.editor = { THREE, scene, camera, orbit, selectGameObject, get gameRoot() { return gameRoot; }, get gameObjects() { return gameObjects; }, get doc() { return doc; }, get selection() { return selection; }, select, openPreset, entityObjects }; // debugging hook
+window.editor = { THREE, scene, camera, orbit, renderer, selectGameObject, get gameRoot() { return gameRoot; }, get gameObjects() { return gameObjects; }, get doc() { return doc; }, get selection() { return selection; }, select, openPreset, entityObjects }; // debugging hook
 
 (async () => {
   presets = await (await fetch(api("presets"))).json();
@@ -401,34 +401,34 @@ async function waitForRestart(version) {
       if (v.version === version) return location.reload();
     } catch { /* server not back yet */ }
   }
-  updateMessage(tr("The editor did not come back after the update. Please start it again."));
+  updateMessage("The editor did not come back after the update. Please start it again.");
 }
 async function restartForUpdate(version) {
   if (dirty && !confirm("Discard unsaved changes?")) return;
   const r = await postJSON("update/apply");
-  if (!r.ok) return updateMessage(tr("Update failed: {0}").replace("{0}", "not ready"));
+  if (!r.ok) return updateMessage("Update failed: {0}".replace("{0}", "not ready"));
   dirty = false;
-  updateMessage(tr("Restarting with version {0} …").replace("{0}", version));
+  updateMessage("Restarting with version {0} …".replace("{0}", version));
   waitForRestart(version);
 }
 async function downloadUpdate(info) {
   const r = await postJSON("update/download");
-  if (!r.ok) return updateMessage(tr("Update failed: {0}").replace("{0}", r.data.error));
+  if (!r.ok) return updateMessage("Update failed: {0}".replace("{0}", r.data.error));
   const poll = async () => {
     let s;
     try { s = await (await fetch(api("update/state"))).json(); } catch { setTimeout(poll, 2000); return; }  // busy: ask again
     if (s.phase === "downloading") {
       const pct = s.total ? Math.round((100 * s.done) / s.total) : 0;
-      updateMessage(tr("Downloading update … {0} %").replace("{0}", pct));
+      updateMessage("Downloading update … {0} %".replace("{0}", pct));
       setTimeout(poll, 700);
     } else if (s.phase === "unpacking") {
-      updateMessage(tr("Unpacking update …"));
+      updateMessage("Unpacking update …");
       setTimeout(poll, 700);
     } else if (s.phase === "ready") {
-      updateMessage(tr("Version {0} is ready. Save your work, then restart.").replace("{0}", s.version),
-        [[tr("Restart now"), () => restartForUpdate(s.version)]]);
+      updateMessage("Version {0} is ready. Save your work, then restart.".replace("{0}", s.version),
+        [["Restart now", () => restartForUpdate(s.version)]]);
     } else {
-      updateMessage(tr("Update failed: {0}").replace("{0}", s.error || s.phase));
+      updateMessage("Update failed: {0}".replace("{0}", s.error || s.phase));
     }
   };
   poll();
@@ -439,10 +439,10 @@ async function checkForUpdate() {
     info = await (await fetch(api("update"))).json();
   } catch { return; }
   if (!info.packaged || !info.newer || localStorage.getItem("skipUpdate") === info.latest) return;
-  const buttons = [[tr("Update now"), () => downloadUpdate(info)]];
-  if (info.page) buttons.push([tr("What's new"), () => window.open(info.page, "_blank")]);
-  buttons.push([tr("Later"), () => { localStorage.setItem("skipUpdate", info.latest); updateMessage(""); }]);
-  updateMessage(tr("Version {0} is available (you have {1}).").replace("{0}", info.latest).replace("{1}", info.current), buttons);
+  const buttons = [["Update now", () => downloadUpdate(info)]];
+  if (info.page) buttons.push(["What's new", () => window.open(info.page, "_blank")]);
+  buttons.push(["Later", () => { localStorage.setItem("skipUpdate", info.latest); updateMessage(""); }]);
+  updateMessage("Version {0} is available (you have {1}).".replace("{0}", info.latest).replace("{1}", info.current), buttons);
 }
 setTimeout(() => { if (options.checkUpdates) checkForUpdate(); }, 3000);
 
@@ -466,7 +466,7 @@ function renderNpcs() {
   npcData.npcs.forEach((n, i) => {
     if (n.removed) return;
     const li = document.createElement("li");
-    li.textContent = `${n.name} · ${n.role === "trade" ? tr("trades") : tr("talks")}`;
+    li.textContent = `${n.name} · ${n.role === "trade" ? "trades" : "talks"}`;
     li.classList.toggle("sel", i === npcSel);
     li.addEventListener("click", () => selectNpc(i));
     list.append(li);
@@ -499,7 +499,7 @@ function renderStages() {
     label.textContent = "From quest stage";
     const num = Object.assign(document.createElement("input"), { type: "number", min: 0, max: 99, value: st.stage });
     num.addEventListener("input", () => { st.stage = +num.value || 0; npcDirty = true; });
-    const del = Object.assign(document.createElement("button"), { textContent: tr("Remove") });
+    const del = Object.assign(document.createElement("button"), { textContent: "Remove" });
     del.addEventListener("click", () => { n.stages.splice(k, 1); npcDirty = true; renderStages(); });
     row.append(label, num, del);
     const text = Object.assign(document.createElement("textarea"), { rows: 4, value: st.text });
@@ -532,7 +532,7 @@ for (const id of ["#npc-name", "#npc-look", "#npc-role", "#npc-trade", "#npc-tex
   $(id).addEventListener("input", () => { formToNpc(); renderNpcs(); });
 $("#npc-new").addEventListener("click", () => {
   if (!npcData) return;
-  npcData.npcs.push({ name: tr("New NPC"), look: "charsi", role: "talk", trade_like: "charsi", text: "" });
+  npcData.npcs.push({ name: "New NPC", look: "charsi", role: "talk", trade_like: "charsi", text: "" });
   npcDirty = true;
   selectNpc(npcData.npcs.length - 1);
 });
@@ -547,9 +547,9 @@ $("#npc-save").addEventListener("click", async () => {
   if (!npcData) return;
   formToNpc();
   const r = await postJSON("npcs", {}, { npcs: npcData.npcs });
-  if (!r.ok) return setStatus(tr("NPCs not saved: {0}").replace("{0}", r.data.error));
+  if (!r.ok) return setStatus("NPCs not saved: {0}".replace("{0}", r.data.error));
   npcData.npcs = r.data.npcs;  // same order (removed NPCs stay as hidden entries)
   npcDirty = false;
   renderNpcs();
-  setStatus(tr("NPCs saved; place them with Add game object, then export"));
+  setStatus("NPCs saved; place them with Add game object, then export");
 });

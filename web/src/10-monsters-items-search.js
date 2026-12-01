@@ -34,7 +34,7 @@ async function previewMonster(look) {
   const r = Math.max(size.x, size.y, size.z) || 1;
   previewCamera.position.set(0, r * 0.4, r * 1.8);
   previewCamera.lookAt(0, 0, 0);
-  $("#preview-info").textContent = `${look} · ${tr("animated")}`;
+  $("#preview-info").textContent = `${look} · animated`;
 }
 function selectMonster(i) {
   monSel = i;
@@ -63,7 +63,7 @@ for (const id of ["#mon-name", "#mon-look", "#mon-tc", "#mon-l1", "#mon-l2", "#m
 $("#mon-look").addEventListener("change", () => previewMonster($("#mon-look").value.trim()));
 $("#mon-new").addEventListener("click", () => {
   if (!monData) return;
-  monData.monsters.push({ name: tr("New monster"), look: "zombie1", tc: "zombie1", level: [10, 40, 70], hp: 100 });
+  monData.monsters.push({ name: "New monster", look: "zombie1", tc: "zombie1", level: [10, 40, 70], hp: 100 });
   monDirty = true;
   selectMonster(monData.monsters.length - 1);
   previewMonster("zombie1");
@@ -73,11 +73,11 @@ $("#mon-save").addEventListener("click", async () => {
   if (!monData) return;
   formToMonster();
   const r = await postJSON("monsters", {}, { monsters: monData.monsters });
-  if (!r.ok) return setStatus(tr("Monsters not saved: {0}").replace("{0}", r.data.error));
+  if (!r.ok) return setStatus("Monsters not saved: {0}".replace("{0}", r.data.error));
   monData.monsters = r.data.monsters;  // same order (removed monsters stay as hidden entries)
   monDirty = false;
   renderMonsters();
-  setStatus(tr("Monsters saved; place them with Add game object (NPC / monster), then export"));
+  setStatus("Monsters saved; place them with Add game object (NPC / monster), then export");
   if (presetPath) loadGameObjects();  // the add list gets them
 });
 
@@ -108,7 +108,7 @@ function renderItems() {
   $("#it-name").value = it.name; $("#it-code").value = it.code;
   $("#it-lvl").value = it.lvl; $("#it-lvlreq").value = it.lvlreq; $("#it-rarity").value = it.rarity;
   const tb = $("#it-proptable");
-  tb.innerHTML = `<tr><th>${tr("Property")}</th><th>${tr("Parameter")}</th><th>${tr("Min")}</th><th>${tr("Max")}</th></tr>`;
+  tb.innerHTML = `<tr><th>Property</th><th>Parameter</th><th>Min</th><th>Max</th></tr>`;
   for (let k = 0; k < 12; k++) {
     const p = it.props[k] || {};
     tb.insertAdjacentHTML("beforeend", `<tr><td><input data-p="prop" data-k="${k}" list="it-props" value="${p.prop || ""}"></td>` +
@@ -132,12 +132,12 @@ $("#btn-items").addEventListener("click", openItems);
 $("#it-close").addEventListener("click", () => $("#items-dialog").classList.add("hidden"));
 $("#it-new").addEventListener("click", () => {
   formToItem();
-  itemData.items.push({ name: tr("New item"), code: "wax", lvl: 30, lvlreq: 25, rarity: 1, props: [{ prop: "dmg%", par: "", min: 100, max: 150 }] });
+  itemData.items.push({ name: "New item", code: "wax", lvl: 30, lvlreq: 25, rarity: 1, props: [{ prop: "dmg%", par: "", min: 100, max: 150 }] });
   itemSel = itemData.items.length - 1;
   renderItems();
 });
 $("#it-del").addEventListener("click", () => {
-  if (itemSel < 0 || !confirm(tr("Delete this item?"))) return;
+  if (itemSel < 0 || !confirm("Delete this item?")) return;
   itemData.items.splice(itemSel, 1);
   itemSel = Math.min(itemSel, itemData.items.length - 1);
   renderItems();
@@ -145,24 +145,24 @@ $("#it-del").addEventListener("click", () => {
 $("#it-save").addEventListener("click", async () => {
   formToItem();
   const r = await postJSON("items", {}, { items: itemData.items });
-  if (!r.ok) return ($("#it-msg").textContent = tr("Not saved: {0}").replace("{0}", r.data.error));
+  if (!r.ok) return ($("#it-msg").textContent = "Not saved: {0}".replace("{0}", r.data.error));
   itemData.items = r.data.items;
   renderItems();
-  $("#it-msg").textContent = tr("Saved: {0} item(s). They drop as unique items of their base item; with the export they go into the mod.").replace("{0}", r.data.items.length);
+  $("#it-msg").textContent = "Saved: {0} item(s). They drop as unique items of their base item; with the export they go into the mod.".replace("{0}", r.data.items.length);
 });
 
 // ---------- copy the selection into the other variants of this map (the game picks one of them) ----------
 async function copyToVariants() {
   if (!selection.length || !presetPath) return;
   const variants = await (await fetch(api("variants", { path: presetPath }))).json();
-  if (!variants.length) return setStatus(tr("This map has no other variants"));
+  if (!variants.length) return setStatus("This map has no other variants");
   const names = variants.map((v) => v.replace("data/hd/env/preset/", "")).join("\n");
-  if (!confirm(tr("Copy the {0} selected object(s) at the same places into these maps?\n{1}").replace("{0}", selection.length).replace("{1}", names))) return;
+  if (!confirm("Copy the {0} selected object(s) at the same places into these maps?\n{1}".replace("{0}", selection.length).replace("{1}", names))) return;
   if (dirty) await save();
   const r = await postJSON("copyto", {}, { targets: variants, entities: selection.map((o) => o.userData.entity) });
   if (!r.ok) return setStatus(r.data.error);
   await loadEdited();
-  setStatus(tr("Copied into {0} variant(s): {1}").replace("{0}", r.data.maps.length).replace("{1}", r.data.maps.map((m) => m.split("/").pop()).join(", ")));
+  setStatus("Copied into {0} variant(s): {1}".replace("{0}", r.data.maps.length).replace("{1}", r.data.maps.map((m) => m.split("/").pop()).join(", ")));
 }
 
 // ---------- the map's lights light the view (the nearest ones, a few at a time) ----------
@@ -206,17 +206,17 @@ let flight = null;
 function startFlight() {
   const views = stored(viewKey(), {});
   const list = ["1", "2", "3", "4"].map((k) => views[k]).filter(Boolean);
-  if (list.length < 2) return setStatus(tr("Store at least two views first (Ctrl+1 ... Ctrl+4)"));
+  if (list.length < 2) return setStatus("Store at least two views first (Ctrl+1 ... Ctrl+4)");
   flight = { list, i: 0, t: 0 };
   $("#view-pop").classList.add("hidden");
-  setStatus(tr("Camera flight over {0} views (Esc stops it)").replace("{0}", list.length));
+  setStatus("Camera flight over {0} views (Esc stops it)".replace("{0}", list.length));
 }
 function updateFlight(dt) {
   if (!flight) return;
   const { list } = flight;
   flight.t += dt / 3;  // three seconds per stretch
   if (flight.t >= 1) { flight.t = 0; flight.i++; }
-  if (flight.i >= list.length - 1) { flight = null; return setStatus(tr("Camera flight done")); }
+  if (flight.i >= list.length - 1) { flight = null; return setStatus("Camera flight done"); }
   const a = list[flight.i], b = list[flight.i + 1], s = flight.t * flight.t * (3 - 2 * flight.t);
   camera.position.fromArray(a.p).lerp(new THREE.Vector3().fromArray(b.p), s);
   orbit.target.fromArray(a.t).lerp(new THREE.Vector3().fromArray(b.t), s);
@@ -244,7 +244,7 @@ async function searchAll(q) {
   let kits = [];
   try { kits = await (await fetch(api("kits"))).json(); } catch { /* the other results still show */ }
   for (const k of kits) if (matches(k.name, ql)) out.push({ kind: "Kit", label: k.name, run: () => placeKit(k.name) });
-  for (const [, items] of OPTION_FORM) for (const [key, label] of items) if (matches(`${tr(label)} ${label}`, ql)) out.push({ kind: "Option", label: tr(label), run: () => { renderOptions(); $("#options-dialog").classList.remove("hidden"); $(`[data-opt="${key}"]`)?.focus(); } });
+  for (const [, items] of OPTION_FORM) for (const [key, label] of items) if (matches(`${label}`, ql)) out.push({ kind: "Option", label: label, run: () => { renderOptions(); $("#options-dialog").classList.remove("hidden"); $(`[data-opt="${key}"]`)?.focus(); } });
   let models = { items: [] };
   try { models = await (await fetch(api("models", { q: ql, limit: 25 }))).json(); } catch { /* the other results still show */ }
   for (const m of models.items || []) out.push({ kind: "Model", label: m.replace("data/hd/", ""), run: () => { document.querySelector('.tab[data-tab="models"]').click(); previewPath = m; showPreview(m); } });
@@ -257,14 +257,14 @@ function renderPalette() {
   if (!paletteItems.length && $("#palette-input").value.trim()) {
     const li = document.createElement("li");
     li.className = "palette-empty";
-    li.textContent = tr("Nothing found");
+    li.textContent = "Nothing found";
     ul.append(li);
   }
   paletteItems.forEach((it, i) => {
     const li = document.createElement("li");
     const kind = document.createElement("span");
     kind.className = "pk";
-    kind.textContent = tr(it.kind);
+    kind.textContent = it.kind;
     li.append(kind, marked(it.label, $("#palette-input").value));
     li.classList.toggle("active", i === paletteSel);
     li.addEventListener("click", () => runPalette(i));
@@ -312,7 +312,7 @@ async function openChanges() {
   try { orig = await (await fetch(api("preset", { path: presetPath, original: 1 }))).json(); } catch { orig = null; }
   const box = $("#changes-body");
   box.textContent = "";
-  if (!orig || !orig.entities) { box.textContent = tr("This map has no original in the game (a new map)"); $("#changes-dialog").classList.remove("hidden"); return; }
+  if (!orig || !orig.entities) { box.textContent = "This map has no original in the game (a new map)"; $("#changes-dialog").classList.remove("hidden"); return; }
   const before = new Map(orig.entities.map((e) => [e.id, e])), now = new Map(doc.entities.map((e) => [e.id, e]));
   const changes = [];
   for (const e of doc.entities) {
@@ -322,22 +322,22 @@ async function openChanges() {
   for (const e of orig.entities) if (!now.has(e.id)) changes.push(["removed", null, e]);
   const head = document.createElement("div");
   head.className = "hint";
-  head.textContent = tr("{0} change(s) against the game's original. \"Undo\" puts one back (Ctrl+Z works too).").replace("{0}", changes.length);
+  head.textContent = "{0} change(s) against the game's original. \"Undo\" puts one back (Ctrl+Z works too).".replace("{0}", changes.length);
   box.append(head);
   const label = { added: "added", changed: "changed", removed: "removed" };
   for (const [kind, cur, old] of changes) {
     const row = document.createElement("div");
     row.className = "change-row " + kind;
     const k = document.createElement("span");
-    k.textContent = tr(label[kind]);
+    k.textContent = label[kind];
     const n = document.createElement("span");
     n.className = "cn";
     n.textContent = (cur || old).name;
-    n.title = tr("Show it");
+    n.title = "Show it";
     n.addEventListener("click", () => { const o = entityObjects.get((cur || old).id); if (o) { select([o]); orbit.target.copy(o.position); } });
-    const b = Object.assign(document.createElement("button"), { textContent: tr("Undo") });
+    const b = Object.assign(document.createElement("button"), { textContent: "Undo" });
     b.addEventListener("click", async () => {
-      if (presetPath !== changesFor) return setStatus(tr("These changes belong to another map: open the list again"));
+      if (presetPath !== changesFor) return setStatus("These changes belong to another map: open the list again");
       beginEdit();
       const id = (cur || old).id;
       const o = entityObjects.get(id);
@@ -350,7 +350,7 @@ async function openChanges() {
       }
       select([]);
       markDirty();
-      setStatus(tr("Change undone: {0}").replace("{0}", (cur || old).name));
+      setStatus("Change undone: {0}".replace("{0}", (cur || old).name));
       row.remove();
     });
     row.append(k, n, b);
@@ -366,7 +366,7 @@ let offlineTimer = null;
 function serverLost() {
   if (offlineTimer) return;
   const bar = $("#offline");
-  bar.textContent = tr("No connection to the editor program. Start it again; this page reconnects by itself.");
+  bar.textContent = "No connection to the editor program. Start it again; this page reconnects by itself.";
   bar.classList.remove("hidden");
   offlineTimer = setInterval(async () => {
     try {
@@ -374,7 +374,7 @@ function serverLost() {
       clearInterval(offlineTimer);
       offlineTimer = null;
       bar.classList.add("hidden");
-      setStatus(tr("Connected to the editor program again"));
+      setStatus("Connected to the editor program again");
       checkVersionAfterReconnect();
     } catch { /* still closed */ }
   }, 3000);

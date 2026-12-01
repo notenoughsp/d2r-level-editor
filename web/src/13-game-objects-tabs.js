@@ -7,7 +7,7 @@ function gameCopy() {
   if (!ob) return;
   localStorage.setItem("d2r-game-clip", JSON.stringify({ type: ob.type, id: ob.id, name: ob.name, act: gameObjects.act }));
   localStorage.setItem("d2r-clip-last", "game");
-  setStatus(tr("Game object {0} copied").replace("{0}", ob.name));
+  setStatus("Game object {0} copied".replace("{0}", ob.name));
 }
 async function gamePaste() {
   const clip = stored("d2r-game-clip", null);
@@ -15,7 +15,7 @@ async function gamePaste() {
   // ids differ between acts: the same name in this act
   const list = clip.type === 1 ? gameObjects.catalog.npc : gameObjects.catalog.obj;
   const hit = clip.act === gameObjects.act ? list.find((e) => e.id === clip.id) : list.find((e) => e.name === clip.name);
-  if (!hit) { setStatus(tr("{0} does not exist in this act").replace("{0}", clip.name)); return true; }
+  if (!hit) { setStatus("{0} does not exist in this act".replace("{0}", clip.name)); return true; }
   const p = cursorGround || orbit.target;
   const objs = currentObjects();
   objs.push({ type: clip.type, id: hit.id, x: Math.floor(p.x / 2), y: Math.floor(p.z / 2), flags: 0 });
@@ -62,15 +62,15 @@ function selectSameKind() {
   const kind = kindOf(p.userData.entity)[1];
   const all = [...entityObjects.values()].filter((o) => o.visible && !o.userData.terrain && pickable(o) && kindOf(o.userData.entity)[1] === kind);
   select(all);
-  setStatus(tr("{0} object(s) of the kind {1} selected").replace("{0}", all.length).replace("{1}", tr(kind)));
+  setStatus("{0} object(s) of the kind {1} selected".replace("{0}", all.length).replace("{1}", kind));
 }
 
 // ---------- a click on the cursor coordinates copies them ----------
-$("#cursor-pos").title = tr("Click: copy the position");
+$("#cursor-pos").title = "Click: copy the position";
 $("#cursor-pos").addEventListener("click", async () => {
   const text = $("#cursor-pos").textContent.trim();
   if (!text) return;
-  try { await navigator.clipboard.writeText(text); setStatus(tr("Copied: {0}").replace("{0}", text)); } catch { setStatus(tr("The clipboard could not be used")); }
+  try { await navigator.clipboard.writeText(text); setStatus("Copied: {0}".replace("{0}", text)); } catch { setStatus("The clipboard could not be used"); }
 });
 
 // ---------- map tabs: drag a tab to another place ----------
@@ -106,23 +106,23 @@ function starFor(p) {
   const on = favMaps().includes(p);
   s.className = "map-star" + (on ? " on" : "");
   s.textContent = on ? "★" : "☆";
-  s.title = tr(on ? "Remove from the favourites" : "Keep on top as a favourite");
+  s.title = (on ? "Remove from the favourites" : "Keep on top as a favourite");
   s.onclick = (e) => { e.stopPropagation(); toggleFavMap(p); };
   return s;
 }
 
 // ---------- kits can be renamed ----------
 async function renameKit() {
-  if (!kitSel) return setStatus(tr("Choose a kit in the list first"));
-  const name = prompt(tr("New name of the kit:"), kitSel);
+  if (!kitSel) return setStatus("Choose a kit in the list first");
+  const name = prompt("New name of the kit:", kitSel);
   if (!name || name.trim() === kitSel) return;
   const kits = await (await fetch(api("kits"))).json();
-  if (kits.some((k) => k.name.toLowerCase() === name.trim().toLowerCase())) return setStatus(tr("A kit {0} exists already").replace("{0}", name.trim()));
+  if (kits.some((k) => k.name.toLowerCase() === name.trim().toLowerCase())) return setStatus("A kit {0} exists already".replace("{0}", name.trim()));
   const kit = await (await fetch(api("kit", { name: kitSel }))).json();
   const r = await postJSON("kit", { name: name.trim() }, kit);
   if (!r.ok) return setStatus(r.data.error);
   await postJSON("kit/delete", { name: kitSel });
-  setStatus(tr("Kit {0} renamed to {1}").replace("{0}", kitSel).replace("{1}", name.trim()));
+  setStatus("Kit {0} renamed to {1}".replace("{0}", kitSel).replace("{1}", name.trim()));
   kitSel = name.trim();
   loadKits();
 }
@@ -155,10 +155,10 @@ function showHelpSearch() {
   showHelp();
   const body = $("#modal-body");
   const all = body.textContent.split("\n");
-  const input = Object.assign(document.createElement("input"), { id: "help-search", placeholder: tr("Search the keys …") });
+  const input = Object.assign(document.createElement("input"), { id: "help-search", placeholder: "Search the keys …" });
   input.addEventListener("input", () => {
     const q = input.value;
-    body.textContent = q ? all.filter((l) => matches(l, q)).join("\n") || tr("Nothing found") : all.join("\n");
+    body.textContent = q ? all.filter((l) => matches(l, q)).join("\n") || "Nothing found" : all.join("\n");
   });
   body.before(input);
   setTimeout(() => input.focus(), 0);
@@ -174,6 +174,6 @@ function noteExport(mod) {
 }
 function showLastExport() {
   const l = stored("lastExport", null);
-  $("#btn-export").title = l ? tr("Last export: {0} ({1})").replace("{0}", l.mod).replace("{1}", new Date(l.at).toLocaleString(locale())) : tr("Export the project as a mod");
+  $("#btn-export").title = l ? "Last export: {0} ({1})".replace("{0}", l.mod).replace("{1}", new Date(l.at).toLocaleString(locale())) : "Export the project as a mod";
 }
 showLastExport();

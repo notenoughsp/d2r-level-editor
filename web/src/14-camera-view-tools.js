@@ -39,13 +39,13 @@ function toggleIsolate() {
   if (isolated) {
     for (const o of isolated) if (!hiddenIds.has(o.userData.entity.id)) o.visible = true;
     isolated = null;
-    return setStatus(tr("All objects shown again"));
+    return setStatus("All objects shown again");
   }
-  if (!selection.length) return setStatus(tr("Select the objects to look at alone first"));
+  if (!selection.length) return setStatus("Select the objects to look at alone first");
   const keep = new Set(selection);
   isolated = [...entityObjects.values()].filter((o) => !o.userData.terrain && o.visible && !keep.has(o));
   for (const o of isolated) o.visible = false;
-  setStatus(tr("Only the selection is shown · I shows all again"));
+  setStatus("Only the selection is shown · I shows all again");
 }
 
 // ---------- wireframe view (View menu) ----------
@@ -65,12 +65,12 @@ $("#wireframe").checked = localStorage.getItem("view:wireframe") === "1";
 function nextSameModel() {
   const p = primary();
   const md = p && comp(p.userData.entity, "ModelDefinitionComponent");
-  if (!md) return setStatus(tr("Select an object with a model first"));
+  if (!md) return setStatus("Select an object with a model first");
   const same = [...entityObjects.values()].filter((o) => o.visible && pickable(o) && comp(o.userData.entity, "ModelDefinitionComponent")?.filename === md.filename);
   const next = same[(same.indexOf(p) + 1) % same.length];
   select([next]);
   flyTo(next.getWorldPosition(new THREE.Vector3()));
-  setStatus(tr("{0} of {1} with this model").replace("{0}", same.indexOf(next) + 1).replace("{1}", same.length));
+  setStatus("{0} of {1} with this model".replace("{0}", same.indexOf(next) + 1).replace("{1}", same.length));
 }
 
 // ---------- Shift+T: top view right above the selection ----------
@@ -97,7 +97,7 @@ function showDragAmount() {
   else if (mode === "scale") text = `× ${(p.scale.x / (ss.x || 1)).toFixed(2)}`;
   else {
     const d = p.position.clone().sub(sp);
-    text = `Δ ${d.length().toFixed(2)}  (x ${d.x.toFixed(2)}  y ${d.y.toFixed(2)}  z ${d.z.toFixed(2)})  ·  ${(Math.hypot(d.x, d.z) / 10).toFixed(2)} ${tr("tiles")}`;
+    text = `Δ ${d.length().toFixed(2)}  (x ${d.x.toFixed(2)}  y ${d.y.toFixed(2)}  z ${d.z.toFixed(2)})  ·  ${(Math.hypot(d.x, d.z) / 10).toFixed(2)} tiles`;
   }
   statusEl.textContent = text;
   statusEl.classList.remove("old");
@@ -107,7 +107,7 @@ function showDragAmount() {
 const LIGHT_PRESETS = [["Torch", [1, 0.62, 0.3]], ["Fire", [1, 0.42, 0.12]], ["Moonlight", [0.55, 0.66, 1]], ["Magic", [0.62, 0.32, 1]], ["Poison", [0.45, 1, 0.35]], ["White", [1, 1, 1]]];
 function lightPresetButtons() {
   return `<div class="light-presets">` + LIGHT_PRESETS.map(([n, c], i) =>
-    `<button data-lpreset="${i}" title="${tr(n)}" style="background:rgb(${c.map((v) => Math.round(v * 255)).join(",")})"></button>`).join("") + "</div>";
+    `<button data-lpreset="${i}" title="${n}" style="background:rgb(${c.map((v) => Math.round(v * 255)).join(",")})"></button>`).join("") + "</div>";
 }
 function wireLightPresets(lc) {
   document.querySelectorAll("[data-lpreset]").forEach((b) => b.addEventListener("click", () => {
@@ -118,7 +118,7 @@ function wireLightPresets(lc) {
     markDirty();
     lightTick = 0;
     tintLightMarkers();
-    setStatus(tr("Light colour: {0}").replace("{0}", tr(name)));
+    setStatus("Light colour: {0}".replace("{0}", name));
   }));
 }
 
@@ -127,8 +127,8 @@ async function screenshotToClipboard(url) {
   try {
     const blob = await (await fetch(url)).blob();
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    setStatus(tr("Screenshot copied to the clipboard"));
-  } catch { setStatus(tr("The clipboard could not be used")); }
+    setStatus("Screenshot copied to the clipboard");
+  } catch { setStatus("The clipboard could not be used"); }
 }
 
 // ---------- the game's mods folder from the export dialog ----------
@@ -142,7 +142,7 @@ $("#preset-list").addEventListener("contextmenu", async (e) => {
   const li = e.target.closest("li[title]");
   if (!li || !li.title.startsWith("data/")) return;
   e.preventDefault();
-  try { await navigator.clipboard.writeText(li.title); setStatus(tr("Copied: {0}").replace("{0}", li.title)); } catch { setStatus(tr("The clipboard could not be used")); }
+  try { await navigator.clipboard.writeText(li.title); setStatus("Copied: {0}".replace("{0}", li.title)); } catch { setStatus("The clipboard could not be used"); }
 });
 
 // ---------- the last added game object kind is remembered ----------

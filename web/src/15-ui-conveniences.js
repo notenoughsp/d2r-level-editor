@@ -13,7 +13,7 @@ function axisView(side) {
   const dir = side ? new THREE.Vector3(1, 0.6, 0) : new THREE.Vector3(0, 0.6, 1);
   camera.position.copy(orbit.target).addScaledVector(dir.normalize(), d);
   orbit.update();
-  setStatus(tr(side ? "View from the side" : "View from the front"));
+  setStatus((side ? "View from the side" : "View from the front"));
 }
 $("#turntable").addEventListener("change", () => {
   orbit.autoRotate = $("#turntable").checked;
@@ -37,7 +37,7 @@ function renderViewButtons() {
     const b = document.createElement("button");
     b.textContent = n;
     b.disabled = !views[n];
-    b.title = views[n] ? tr("Go to view {0}").replace("{0}", n) : tr("Ctrl+{0} stores the current view as {0}").replace(/\{0\}/g, n);
+    b.title = views[n] ? "Go to view {0}".replace("{0}", n) : "Ctrl+{0} stores the current view as {0}".replace(/\{0\}/g, n);
     b.onclick = () => { recallView(n); $("#view-pop").classList.add("hidden"); };
     box.append(b);
   }
@@ -61,31 +61,31 @@ function previousSelection() {
   let prev = selHistory.pop();
   // skip selections whose objects are gone (deleted or undone)
   while (prev && !prev.some((o) => o.parent === root)) prev = selHistory.pop();
-  if (!prev) return setStatus(tr("No earlier selection"));
+  if (!prev) return setStatus("No earlier selection");
   selRestoring = true;
   select(prev.filter((o) => o.parent === root));
   selRestoring = false;
   rememberSelection(selection);
-  setStatus(tr("Earlier selection: {0} object(s)").replace("{0}", selection.length));
+  setStatus("Earlier selection: {0} object(s)".replace("{0}", selection.length));
 }
 function thinOut() {
   if (selection.length < 2) return;
   const keep = selection.filter(() => Math.random() < 0.5);
   select(keep.length ? keep : [selection[0]]);
-  setStatus(tr("Every second object kept at random: {0} selected").replace("{0}", selection.length));
+  setStatus("Every second object kept at random: {0} selected".replace("{0}", selection.length));
 }
 function jitter() {
   const r = +$("#snap-t").value > 1 ? +$("#snap-t").value : 2;
   return transformSelection((o) => { o.position.x += (Math.random() * 2 - 1) * r; o.position.z += (Math.random() * 2 - 1) * r; },
-    tr("Positions shifted at random (up to {0} units)").replace("{0}", r));
+    "Positions shifted at random (up to {0} units)".replace("{0}", r));
 }
 function sameRotation() {
   const p = primary();
-  return transformSelection((o) => o.quaternion.copy(p.quaternion), tr("Same rotation as the last picked object"));
+  return transformSelection((o) => o.quaternion.copy(p.quaternion), "Same rotation as the last picked object");
 }
 function sameSize() {
   const p = primary();
-  return transformSelection((o) => o.scale.copy(p.scale), tr("Same size as the last picked object"));
+  return transformSelection((o) => o.scale.copy(p.scale), "Same size as the last picked object");
 }
 // copy the rotation and size of one object onto others
 var transformClip = null;
@@ -93,11 +93,11 @@ function copyTransform() {
   const p = primary();
   if (!p) return;
   transformClip = { q: p.quaternion.clone(), s: p.scale.clone() };
-  setStatus(tr("Rotation and size copied"));
+  setStatus("Rotation and size copied");
 }
 function pasteTransform() {
-  if (!transformClip) return setStatus(tr("Copy the rotation and size of an object first"));
-  return transformSelection((o) => { o.quaternion.copy(transformClip.q); o.scale.copy(transformClip.s); }, tr("Rotation and size pasted"));
+  if (!transformClip) return setStatus("Copy the rotation and size of an object first");
+  return transformSelection((o) => { o.quaternion.copy(transformClip.q); o.scale.copy(transformClip.s); }, "Rotation and size pasted");
 }
 // names of copies: name_2, name_3 ... instead of name_copy_copy
 function copyName(name) {
@@ -159,7 +159,7 @@ function tintLightMarkers() {
 // ---------- the map can be reloaded as saved (unsaved changes are dropped) ----------
 $("#btn-revert").addEventListener("click", async () => {
   if (!presetPath) return;
-  if (dirty && !confirm(tr("Drop the unsaved changes of this map and load it as saved?"))) return;
+  if (dirty && !confirm("Drop the unsaved changes of this map and load it as saved?")) return;
   dirty = false;
   await postJSON("draft", { path: presetPath });  // no draft either
   openPreset(presetPath);
@@ -176,7 +176,7 @@ $("#opt-save").addEventListener("click", () => {
   const a = Object.assign(document.createElement("a"), { href: url, download: "d2r-editor-options.json" });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);  // the download has the file by then
-  setStatus(tr("Options saved as d2r-editor-options.json (downloads folder)"));
+  setStatus("Options saved as d2r-editor-options.json (downloads folder)");
 });
 $("#opt-load").addEventListener("click", () => $("#opt-file").click());
 $("#opt-file").addEventListener("change", async () => {
@@ -191,14 +191,14 @@ $("#opt-file").addEventListener("change", async () => {
     applySnap();
     applyOptions();
     renderOptions();
-    setStatus(tr("Options loaded"));
-  } catch { setStatus(tr("This is not an options file of the editor")); }
+    setStatus("Options loaded");
+  } catch { setStatus("This is not an options file of the editor"); }
   $("#opt-file").value = "";
 });
 
 // ---------- the message window can be copied ----------
 $("#modal-copy").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText($("#modal-body").textContent); setStatus(tr("Copied to the clipboard")); } catch { setStatus(tr("The clipboard could not be used")); }
+  try { await navigator.clipboard.writeText($("#modal-body").textContent); setStatus("Copied to the clipboard"); } catch { setStatus("The clipboard could not be used"); }
 });
 
 // ---------- after the editor program was updated, the page asks to be reloaded ----------
@@ -209,7 +209,7 @@ async function checkVersionAfterReconnect() {
     const v = JSON.stringify(await (await fetch(api("version"))).json());
     if (pageVersion && v !== pageVersion) {
       const bar = $("#offline");
-      bar.textContent = tr("The editor program was updated: reload the page (F5) to use the new version.");
+      bar.textContent = "The editor program was updated: reload the page (F5) to use the new version.";
       bar.classList.remove("hidden");
     }
   } catch { /* still starting */ }
@@ -217,9 +217,9 @@ async function checkVersionAfterReconnect() {
 
 // ---------- kits: replace a kit's content with the selection ----------
 $("#kit-update").addEventListener("click", () => {
-  if (!kitSel) return setStatus(tr("Choose a kit in the list first"));
-  if (!selection.length) return setStatus(tr("Select the objects of the kit first"));
-  if (confirm(tr("Replace the kit {0} with the {1} selected object(s)?").replace("{0}", kitSel).replace("{1}", selection.length))) saveKit(kitSel);
+  if (!kitSel) return setStatus("Choose a kit in the list first");
+  if (!selection.length) return setStatus("Select the objects of the kit first");
+  if (confirm("Replace the kit {0} with the {1} selected object(s)?".replace("{0}", kitSel).replace("{1}", selection.length))) saveKit(kitSel);
 });
 
 // ---------- objects list: hide everything it shows ----------
@@ -235,7 +235,7 @@ $("#object-hide-all").addEventListener("click", () => {
   }
   if (selection.some((o) => !o.visible)) select(selection.filter((o) => o.visible));
   renderObjectList();
-  setStatus(tr("{0} object(s) hidden · Shift+H shows them again").replace("{0}", hiddenIds.size));
+  setStatus("{0} object(s) hidden · Shift+H shows them again".replace("{0}", hiddenIds.size));
 });
 
 // ---------- Ctrl+F: the search field of the open tab on the left ----------
@@ -265,7 +265,7 @@ function toggleFavModel(m) {
   const on = list.includes(m);
   localStorage.setItem("favModels", JSON.stringify(on ? list.filter((x) => x !== m) : [m, ...list]));
   updateFavButton();
-  setStatus(on ? tr("Removed from the favourites") : tr("Added to the favourites"));
+  setStatus(on ? "Removed from the favourites" : "Added to the favourites");
 }
 
 // ---------- the recently opened maps can be cleared ----------

@@ -61,7 +61,7 @@ async function previewCharacter(path, token) {
     const r = Math.max(size.x, size.y, size.z) || 1;
     previewCamera.position.set(0, r * 0.4, r * 1.8).multiplyScalar(previewZoom);
     previewCamera.lookAt(0, 0, 0);
-    $("#preview-info").textContent = `${ref} · ${tr("animated")} · ${size.y.toFixed(1)} ${tr("high")}`;
+    $("#preview-info").textContent = `${ref} · animated · ${size.y.toFixed(1)} high`;
   };
   sel.textContent = "";
   for (const c of g.animations) sel.append(new Option(c.name, c.name));
@@ -135,9 +135,9 @@ function mapDecor() {
   return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 24);
 }
 async function decorate(center) {
-  if (!doc) return setStatus(tr("Open a map first."));
+  if (!doc) return setStatus("Open a map first.");
   const pool = mapDecor();
-  if (!pool.length) return setStatus(tr("This map has no plants or rocks to take as decoration; use Scatter with a model instead"));
+  if (!pool.length) return setStatus("This map has no plants or rocks to take as decoration; use Scatter with a model instead");
   const o = scatterSettings(), c = center || orbit.target;
   const total = pool.reduce((s, [, n]) => s + n, 0);
   beginEdit();
@@ -155,7 +155,7 @@ async function decorate(center) {
   }
   select(await Promise.all(made));
   markDirty();
-  setStatus(tr("{0} decoration objects from {1} kinds of this map").replace("{0}", o.count).replace("{1}", pool.length));
+  setStatus("{0} decoration objects from {1} kinds of this map".replace("{0}", o.count).replace("{1}", pool.length));
 }
 $("#sc-decor").addEventListener("click", () => decorate(null));
 
@@ -163,10 +163,10 @@ $("#sc-decor").addEventListener("click", () => decorate(null));
 let stampPath = null;
 function toggleStampPath() {
   if (stampPath) return endStampPath(false);
-  if (!doc || !$("#st-mask").value) return setStatus(tr("Open a map and choose a mask first"));
+  if (!doc || !$("#st-mask").value) return setStatus("Open a map and choose a mask first");
   stampPath = { pts: [], line: null };
   $("#st-path").classList.add("active");
-  setStatus(tr("Path: click points on the ground · Backspace: remove the last · Enter: lay the stamps · Esc: cancel"));
+  setStatus("Path: click points on the ground · Backspace: remove the last · Enter: lay the stamps · Esc: cancel");
 }
 function drawStampPath() {
   if (stampPath.line) { scene.remove(stampPath.line); stampPath.line.geometry.dispose(); }
@@ -180,7 +180,7 @@ async function endStampPath(lay) {
   stampPath = null;
   $("#st-path").classList.remove("active");
   if (p.line) { scene.remove(p.line); p.line.geometry.dispose(); }
-  if (!lay || p.pts.length < 2) return setStatus(tr("Path cancelled"));
+  if (!lay || p.pts.length < 2) return setStatus("Path cancelled");
   const size = Math.max(2, +$("#st-size").value || 20), spacing = size * 0.45;
   beginEdit();
   const made = [];
@@ -196,7 +196,7 @@ async function endStampPath(lay) {
   }
   made.push(await placeStamp(p.pts[p.pts.length - 1], yaw));  // the end turned like the last stretch
   markDirty();
-  setStatus(tr("Path laid: {0} ground stamps").replace("{0}", made.length));
+  setStatus("Path laid: {0} ground stamps".replace("{0}", made.length));
 }
 renderer.domElement.addEventListener("pointerdown", (e) => { if (stampPath && e.button === 0) e.stopImmediatePropagation(); }, true);
 renderer.domElement.addEventListener("pointerup", (e) => {
@@ -217,7 +217,7 @@ $("#st-path").addEventListener("click", toggleStampPath);
 $("#project-save").addEventListener("click", () => {
   const a = Object.assign(document.createElement("a"), { href: api("project/file"), download: "" });
   document.body.append(a); a.click(); a.remove();
-  setStatus(tr("Project file saved (downloads folder)"));
+  setStatus("Project file saved (downloads folder)");
 });
 $("#project-load").addEventListener("click", () => $("#project-file").click());
 $("#project-file").addEventListener("change", async () => {
@@ -228,7 +228,7 @@ $("#project-file").addEventListener("change", async () => {
   if (!name) return;
   if (dirty && !confirm("Discard unsaved changes?")) return;
   const r = await postJSON("project/import", {}, { name, data: f.data });
-  if (!r.ok) return setStatus(tr("Project not loaded: {0}").replace("{0}", r.data.error));
+  if (!r.ok) return setStatus("Project not loaded: {0}".replace("{0}", r.data.error));
   dirty = false;
   location.reload();
 });
@@ -261,9 +261,9 @@ function figureProps(g) {
   const row = document.createElement("div");
   row.className = "prop-row light-row";
   const lab = document.createElement("span");
-  lab.textContent = tr("Animation");
+  lab.textContent = "Animation";
   const sel = document.createElement("select");
-  sel.append(new Option(tr("(walks its path / stands)"), ""));
+  sel.append(new Option("(walks its path / stands)", ""));
   for (const c of fig.userData.clips) sel.append(new Option(c.name, c.name));
   sel.value = fig.userData.chosen || "";
   sel.addEventListener("change", () => {
@@ -281,8 +281,7 @@ function figureProps(g) {
 // ---------- double-click in the view: fly to the object there ----------
 renderer.domElement.addEventListener("dblclick", (e) => {
   if (tool !== "objects" || !root || measuring || brushOn || stampOn) return;
-  const r = renderer.domElement.getBoundingClientRect();
-  raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  aimAt(e);
   let hit = null;
   for (const h of raycaster.intersectObject(root, true)) {
     let o = h.object;

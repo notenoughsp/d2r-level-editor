@@ -133,10 +133,9 @@ function showGameProps() {
   const list = ob.type === 1 ? gameObjects.catalog.npc : gameObjects.catalog.obj;
   const el = $("#props");
   el.className = "";
-  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");  // own NPC names are typed in
-  el.innerHTML = `<div class="prop-name">${esc(ob.name)}</div><div class="prop-model">Game object (DS1) · ${ob.type === 1 ? "NPC / monster" : "Object"} · ID ${ob.id}` +
+  el.innerHTML = `<div class="prop-name">${escHtml(ob.name)}</div><div class="prop-model">Game object (DS1) · ${ob.type === 1 ? "NPC / monster" : "Object"} · ID ${ob.id}` +
     `${ob.path && ob.path.length ? ` · path with ${ob.path.length} points` : ""}</div>` +
-    `<div class="prop-row"><span>Type</span><select id="go-id">${list.map((e) => `<option value="${e.id}"${e.id === ob.id ? " selected" : ""}>${e.id}: ${esc(e.name)}</option>`).join("")}</select></div>` +
+    `<div class="prop-row"><span>Type</span><select id="go-id">${list.map((e) => `<option value="${e.id}"${e.id === ob.id ? " selected" : ""}>${e.id}: ${escHtml(e.name)}</option>`).join("")}</select></div>` +
     `<div class="prop-row"><span>Subtile</span><input id="go-x" type="number" value="${ob.x}"><input id="go-y" type="number" value="${ob.y}"><span></span></div>` +
     (ob.type === 1 && gameObjects.editable ? `<div class="prop-buttons"><button id="go-path" title="Click points on the ground; Enter: done, Esc: cancel">Draw a walking path</button>` +
       `${ob.path && ob.path.length ? `<button id="go-path-clear">Remove the path</button>` : ""}</div>` : "") +
@@ -202,8 +201,7 @@ function fillAddObjectList() {
   const f = $("#add-obj-filter").value.trim().toLowerCase();
   const keep = sel.value;
   const list = f ? all.filter((e) => matches(`${e.id}: ${e.name}`, f)) : all;
-  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  sel.innerHTML = list.map((e) => `<option value="${e.id}">${e.id}: ${esc(e.name)}</option>`).join("");
+  sel.innerHTML = list.map((e) => `<option value="${e.id}">${e.id}: ${escHtml(e.name)}</option>`).join("");
   if (list.some((e) => String(e.id) === keep)) sel.value = keep;
   $("#add-obj-btn").disabled = !list.length;
 }
@@ -245,7 +243,7 @@ function randomRotate(steps = false) {
   return transformSelection((o) => {
     const a = Math.random() * Math.PI * 2;
     o.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), steps ? Math.round(a / snap) * snap : a));
-  }, steps ? tr("Rotated at random in steps of {0}°").replace("{0}", $("#snap-r").value) : "Rotated at random");
+  }, steps ? "Rotated at random in steps of {0}°".replace("{0}", $("#snap-r").value) : "Rotated at random");
 }
 function nudge(dx, dy, dz) {
   return transformSelection((o) => { o.position.x += dx; o.position.y += dy; o.position.z += dz; });
@@ -329,7 +327,7 @@ window.addEventListener("pointerup", () => {
     if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) hits.push(o);
   }
   select(m.remove ? selection.filter((o) => !hits.includes(o)) : m.add ? [...new Set([...selection, ...hits])] : hits);
-  setStatus(m.remove ? tr("{0} object(s) taken out of the selection").replace("{0}", hits.length) : `${hits.length} object(s) in the box`);
+  setStatus(m.remove ? "{0} object(s) taken out of the selection".replace("{0}", hits.length) : `${hits.length} object(s) in the box`);
   setTimeout(() => { marquee = null; }, 0); // let the click handler see that a rectangle was drawn
 });
 
@@ -354,9 +352,9 @@ renderer.domElement.addEventListener("pointermove", () => {
   if (!cursorGround) { $("#cursor-pos").textContent = ""; return; }
   const { x, z } = cursorGround;
   const p = primary();
-  const dist = p ? `  ·  ${tr("{0} from the selection").replace("{0}", Math.hypot(x - p.position.x, z - p.position.z).toFixed(1))}` : "";
+  const dist = p ? `  ·  ${"{0} from the selection".replace("{0}", Math.hypot(x - p.position.x, z - p.position.z).toFixed(1))}` : "";
   const y = root ? groundHeight(x, z) : 0;
-  $("#cursor-pos").textContent = `x ${x.toFixed(1)}  z ${z.toFixed(1)}  ${tr("height")} ${(y || 0).toFixed(1)}  ·  tile ${Math.floor(x / 10)},${Math.floor(z / 10)}  ·  subtile ${Math.floor(x / 2)},${Math.floor(z / 2)}` + dist;
+  $("#cursor-pos").textContent = `x ${x.toFixed(1)}  z ${z.toFixed(1)}  height ${(y || 0).toFixed(1)}  ·  tile ${Math.floor(x / 10)},${Math.floor(z / 10)}  ·  subtile ${Math.floor(x / 2)},${Math.floor(z / 2)}` + dist;
 });
 
 // ---------- autosave drafts every 60 s while there are unsaved changes ----------

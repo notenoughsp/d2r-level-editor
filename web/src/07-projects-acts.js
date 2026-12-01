@@ -12,7 +12,7 @@ async function loadProjects() {
 async function switchProject(name) {
   if (dirty && !confirm("Discard unsaved changes?")) { $("#project-select").value = window.projectName; return; }
   const r = await postJSON("project", { name });
-  if (!r.ok) { $("#project-select").value = window.projectName; return setStatus(tr("Project not switched: {0}").replace("{0}", r.data.error)); }
+  if (!r.ok) { $("#project-select").value = window.projectName; return setStatus("Project not switched: {0}".replace("{0}", r.data.error)); }
   dirty = false;
   location.reload();
 }
@@ -33,13 +33,13 @@ async function toggleCompare() {
     root.visible = true;
     $("#btn-compare").classList.remove("active");
     $("#banner").classList.add("hidden");
-    return setStatus(tr("Your version"));
+    return setStatus("Your version");
   }
   let orig;
   try {
     orig = await (await fetch(api("preset", { path: presetPath, original: 1 }))).json();
-  } catch { return setStatus(tr("This map has no original in the game (a new map)")); }
-  if (!orig || !orig.entities) return setStatus(tr("This map has no original in the game (a new map)"));
+  } catch { return setStatus("This map has no original in the game (a new map)"); }
+  if (!orig || !orig.entities) return setStatus("This map has no original in the game (a new map)");
   select([]);
   compareRoot = new THREE.Group();
   scene.add(compareRoot);
@@ -48,10 +48,10 @@ async function toggleCompare() {
   $("#btn-compare").classList.add("active");
   const ours = doc.entities.length, theirs = (orig.entities || []).length;
   const banner = $("#banner");
-  banner.textContent = tr("Original of the game (read-only): {0} objects, your version: {1}. Press C or the button again to go back.")
+  banner.textContent = "Original of the game (read-only): {0} objects, your version: {1}. Press C or the button again to go back."
     .replace("{0}", theirs).replace("{1}", ours);
   banner.classList.remove("hidden");
-  setStatus(tr("Original of the game"));
+  setStatus("Original of the game");
 }
 $("#btn-compare").addEventListener("click", toggleCompare);
 
@@ -94,7 +94,7 @@ function pathLine(points, ob) {
 function startPath(i) {
   const ob = gameObjects.objects[i];
   pathDraw = { index: i, points: [], line: null };
-  setStatus(tr("Path of {0}: click points on the ground · Backspace: remove the last · Enter: done · Esc: cancel").replace("{0}", ob.name));
+  setStatus("Path of {0}: click points on the ground · Backspace: remove the last · Enter: done · Esc: cancel".replace("{0}", ob.name));
 }
 function redrawPath() {
   if (pathDraw.line) { scene.remove(pathDraw.line); pathDraw.line.geometry.dispose(); }
@@ -105,10 +105,10 @@ function endPath(save) {
   const p = pathDraw;
   pathDraw = null;
   if (p.line) { scene.remove(p.line); p.line.geometry.dispose(); }
-  if (!save) return setStatus(tr("Path not changed"));
+  if (!save) return setStatus("Path not changed");
   const objs = currentObjects();
   objs[p.index].path = p.points;
-  sendGameObjects(objs, beginEdit()).then((ok) => ok && setStatus(tr("Path saved: {0} point(s)").replace("{0}", p.points.length)));
+  sendGameObjects(objs, beginEdit()).then((ok) => ok && setStatus("Path saved: {0} point(s)".replace("{0}", p.points.length)));
 }
 renderer.domElement.addEventListener("pointerdown", (e) => { if (pathDraw && e.button === 0) e.stopImmediatePropagation(); }, true);
 renderer.domElement.addEventListener("pointerup", (e) => {
@@ -130,7 +130,7 @@ async function addMonsterGroup() {
   const answer = prompt("Group of the chosen type: count, radius in subtiles (1 tile = 5 subtiles)", localStorage.getItem("groupArgs") || "5, 6");
   if (!answer) return;
   const [count, radius] = answer.split(/[,; ]+/).map(Number);
-  if (!(count >= 1 && count <= 40) || !(radius >= 0 && radius <= 50)) return setStatus(tr("Count 1-40 and a radius 0-50, e.g. 5, 6"));
+  if (!(count >= 1 && count <= 40) || !(radius >= 0 && radius <= 50)) return setStatus("Count 1-40 and a radius 0-50, e.g. 5, 6");
   localStorage.setItem("groupArgs", answer);
   const p = cursorGround || orbit.target;
   const cx = Math.floor(p.x / 2), cy = Math.floor(p.z / 2);
@@ -147,7 +147,7 @@ async function addMonsterGroup() {
     i++;
   }
   gameSel = null;
-  if (await sendGameObjects(objs, beginEdit())) setStatus(tr("{0} game objects added").replace("{0}", objs.length - before));
+  if (await sendGameObjects(objs, beginEdit())) setStatus("{0} game objects added".replace("{0}", objs.length - before));
 }
 $("#add-obj-group").addEventListener("click", addMonsterGroup);
 
@@ -159,15 +159,15 @@ function lightProps(o) {
   if (!lc) return "";
   const fields = ["power", "radius", "distance", "angle", "attenuation"].filter((k) => typeof lc[k] === "number");
   return `<div class="light-box"><div class="prop-model">${lc.type.replace("DefinitionComponent", "")}</div>` +
-    `<div class="prop-row light-row"><span>${tr("Colour")}</span><input type="color" id="lt-color" value="${toHex(lc.color || { x: 1, y: 1, z: 1 })}"></div>` +
+    `<div class="prop-row light-row"><span>Colour</span><input type="color" id="lt-color" value="${toHex(lc.color || { x: 1, y: 1, z: 1 })}"></div>` +
     lightPresetButtons() +
-    fields.map((k) => `<div class="prop-row light-row"><span>${tr(k)}</span><input type="number" step="any" data-light="${k}" value="${lc[k]}"></div>`).join("") + "</div>";
+    fields.map((k) => `<div class="prop-row light-row"><span>${k}</span><input type="number" step="any" data-light="${k}" value="${lc[k]}"></div>`).join("") + "</div>";
 }
 function wireLightProps(o) {
   const lc = o.userData.entity.components.find((c) => /LightDefinitionComponent$/.test(c.type));
   if (!lc || !$("#lt-color")) return;
   wireLightPresets(lc);
-  $("#lt-color").addEventListener("change", (e) => { beginEdit(); lc.color = fromHex(e.target.value); markDirty(); tintLightMarkers(); setStatus(tr("Light colour changed")); });
+  $("#lt-color").addEventListener("change", (e) => { beginEdit(); lc.color = fromHex(e.target.value); markDirty(); tintLightMarkers(); setStatus("Light colour changed"); });
   document.querySelectorAll("[data-light]").forEach((inp) => inp.addEventListener("change", () => {
     const v = parseFloat(inp.value);
     if (!Number.isFinite(v)) return;
@@ -175,11 +175,11 @@ function wireLightProps(o) {
     lc[inp.dataset.light] = v;
     radiusFor = null;  // the reach sphere is drawn again with the new radius
     markDirty();
-    setStatus(tr("Light changed"));
+    setStatus("Light changed");
   }));
 }
 async function addLight() {
-  if (!doc) return setStatus(tr("Open a map first."));
+  if (!doc) return setStatus("Open a map first.");
   beginEdit();
   const p = cursorGround || orbit.target;
   const name = `pointlight_${Date.now() % 100000}`;
@@ -192,7 +192,7 @@ async function addLight() {
   doc.entities.push(ent);
   select([await addObjectFor(ent)]);
   markDirty();
-  setStatus(tr("Point light added: change its colour and reach under Selection"));
+  setStatus("Point light added: change its colour and reach under Selection");
 }
 $("#add-light").addEventListener("click", addLight);
 
@@ -204,7 +204,7 @@ async function loadKits() {
   ul.textContent = "";
   if (!kits.length) {
     const li = document.createElement("li");
-    li.className = "list-head"; li.setAttribute("translate", "yes");
+    li.className = "list-head";
     li.textContent = "No kits yet: select objects in a map and save them as a kit.";
     ul.append(li);
   }
@@ -219,7 +219,7 @@ async function loadKits() {
   }
 }
 async function saveKit(fixedName) {
-  if (!selection.length) return setStatus(tr("Select the objects of the kit first"));
+  if (!selection.length) return setStatus("Select the objects of the kit first");
   const name = typeof fixedName === "string" ? fixedName : prompt("Name of the kit (e.g. camp with torches):", "");
   if (!name) return;
   const anchor = primary().position;
@@ -231,15 +231,15 @@ async function saveKit(fixedName) {
   const gameObjs = (gameObjects?.objects || []).filter((ob) => box.containsPoint(new THREE.Vector3(ob.x * 2 + 1, box.min.y + 0.1, ob.y * 2 + 1)))
     .map((ob) => ({ type: ob.type, name: ob.name, dx: ob.x - Math.floor(anchor.x / 2), dy: ob.y - Math.floor(anchor.z / 2) }));
   const r = await postJSON("kit", { name: name.trim() }, { anchor: [anchor.x, anchor.y, anchor.z], items, gameObjects: gameObjs, from: presetPath });
-  if (!r.ok) return setStatus(tr("Kit not saved: {0}").replace("{0}", r.data.error));
+  if (!r.ok) return setStatus("Kit not saved: {0}".replace("{0}", r.data.error));
   kitSel = name.trim();
   await loadKits();
-  setStatus(tr("Kit {0} saved ({1} objects)").replace("{0}", name).replace("{1}", items.length + gameObjs.length));
+  setStatus("Kit {0} saved ({1} objects)".replace("{0}", name).replace("{1}", items.length + gameObjs.length));
 }
 async function placeKit(name) {
-  if (!doc) return setStatus(tr("Open a map first."));
+  if (!doc) return setStatus("Open a map first.");
   const kit = await (await fetch(api("kit", { name }))).json();
-  if (!kit.items) return setStatus(tr("Kit not found"));
+  if (!kit.items) return setStatus("Kit not found");
   const at = await paste(kit);
   if (!Array.isArray(at)) return;  // nothing pasted (a damaged kit): paste said why
   const [dx, dz] = at;
@@ -255,14 +255,14 @@ async function placeKit(name) {
     }
     if (added) await sendGameObjects(objs, undoStack[undoStack.length - 1] || beginEdit());
   }
-  setStatus(tr("Kit {0} placed ({1} objects)").replace("{0}", name).replace("{1}", kit.items.length + added) +
-    (missing ? " · " + tr("{0} game object(s) do not exist in this act").replace("{0}", missing) : ""));
+  setStatus("Kit {0} placed ({1} objects)".replace("{0}", name).replace("{1}", kit.items.length + added) +
+    (missing ? " · " + "{0} game object(s) do not exist in this act".replace("{0}", missing) : ""));
 }
 $("#kit-save").addEventListener("click", saveKit);
 $("#kit-rename").addEventListener("click", () => renameKit());
-$("#kit-place").addEventListener("click", () => kitSel ? placeKit(kitSel) : setStatus(tr("Choose a kit in the list first")));
+$("#kit-place").addEventListener("click", () => kitSel ? placeKit(kitSel) : setStatus("Choose a kit in the list first"));
 $("#kit-del").addEventListener("click", async () => {
-  if (!kitSel || !confirm(tr("Delete the kit {0}?").replace("{0}", kitSel))) return;
+  if (!kitSel || !confirm("Delete the kit {0}?".replace("{0}", kitSel))) return;
   await postJSON("kit/delete", { name: kitSel });
   kitSel = null;
   loadKits();
@@ -270,19 +270,18 @@ $("#kit-del").addEventListener("click", async () => {
 
 // ---------- act editor: new areas, bosses with their loot, quest chain (d2r-world-mods) ----------
 let act = null, actCat = null;
-const esc = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 async function openActs() {
   const r = await (await fetch(api("world"))).json();
   $("#acts-dialog").classList.remove("hidden");
   if (!r.available) {
-    $("#acts-body").innerHTML = `<p>${esc(tr("The act editor needs the d2r-world-mods tools (World Waypoints and the quest plugin) next to the editor: {0}").replace("{0}", r.path))}</p>`;
+    $("#acts-body").innerHTML = `<p>${escHtml("The act editor needs the d2r-world-mods tools (World Waypoints and the quest plugin) next to the editor: {0}".replace("{0}", r.path))}</p>`;
     $("#acts-save").disabled = $("#acts-build").disabled = $("#acts-export").disabled = true;
     return;
   }
   act = r.spec;
   actCat = r.catalog;
   $("#acts-save").disabled = $("#acts-build").disabled = $("#acts-export").disabled = false;
-  $("#mon-list").innerHTML = actCat.monsters.map((m) => `<option value="${esc(m)}">`).join("");
+  $("#mon-list").innerHTML = actCat.monsters.map((m) => `<option value="${escHtml(m)}">`).join("");
   renderAct();
 }
 function bossNames() { return act.bosses.map((b) => b.name); }
@@ -290,45 +289,45 @@ function npcNames() { return act.npcs.map((n) => n.name); }
 function renderAct() {
   const zoneRows = act.zones.map((z, i) => `<tr>
     <td>${z.id}</td>
-    <td><input data-z="${i}" data-f="name" value="${esc(z.name)}"></td>
-    <td>${z.town ? tr("town") : "maze_template" in z ? tr("dungeon") : tr("map")}</td>
-    <td>${z.town ? "" : `<input type="number" min="0" data-z="${i}" data-f="open" value="${z.open ?? 0}" title="${esc(tr("Quest stage from which the area is open in World Waypoints"))}">`}</td>
-    <td>${z.town ? "" : `<input data-z="${i}" data-f="monsters" list="mon-list" value="${esc((z.monsters || []).join(", "))}" title="${esc(tr("Monster ids, comma-separated"))}">`}</td>
-    <td>${z.town ? "" : `<input data-z="${i}" data-f="mlvl" value="${esc((z.mlvl || []).join(", "))}" title="${esc(tr("Monster level: normal, nightmare, hell"))}">`}</td>
-    <td>${z.town ? "" : `<select data-z="${i}" data-f="boss"><option value="">-</option>${bossNames().map((b) => `<option${b === z.boss ? " selected" : ""}>${esc(b)}</option>`).join("")}</select>`}</td>
-    <td>${z.town ? "" : `<button data-zdel="${i}" title="${esc(tr("Remove the area"))}">✕</button>`}</td></tr>`).join("");
+    <td><input data-z="${i}" data-f="name" value="${escHtml(z.name)}"></td>
+    <td>${z.town ? "town" : "maze_template" in z ? "dungeon" : "map"}</td>
+    <td>${z.town ? "" : `<input type="number" min="0" data-z="${i}" data-f="open" value="${z.open ?? 0}" title="${escHtml("Quest stage from which the area is open in World Waypoints")}">`}</td>
+    <td>${z.town ? "" : `<input data-z="${i}" data-f="monsters" list="mon-list" value="${escHtml((z.monsters || []).join(", "))}" title="${escHtml("Monster ids, comma-separated")}">`}</td>
+    <td>${z.town ? "" : `<input data-z="${i}" data-f="mlvl" value="${escHtml((z.mlvl || []).join(", "))}" title="${escHtml("Monster level: normal, nightmare, hell")}">`}</td>
+    <td>${z.town ? "" : `<select data-z="${i}" data-f="boss"><option value="">-</option>${bossNames().map((b) => `<option${b === z.boss ? " selected" : ""}>${escHtml(b)}</option>`).join("")}</select>`}</td>
+    <td>${z.town ? "" : `<button data-zdel="${i}" title="${escHtml("Remove the area")}">✕</button>`}</td></tr>`).join("");
   const bossRows = act.bosses.map((b, i) => `<tr>
-    <td><input data-b="${i}" data-f="name" value="${esc(b.name)}"></td>
-    <td><input data-b="${i}" data-f="look" list="mon-list" value="${esc(b.look)}" title="${esc(tr("The game monster it looks like"))}"></td>
-    <td><input data-b="${i}" data-f="level" value="${esc((b.level || []).join(", "))}"></td>
-    <td><input type="number" step="0.5" min="0.5" data-b="${i}" data-f="hp" value="${b.hp ?? 1}" title="${esc(tr("Life, times that of Izual"))}"></td>
-    <td><select data-b="${i}" data-f="tc" title="${esc(tr("Loot: the drops of this game monster"))}">${actCat.monsters.filter((m) => m === b.tc || /^(izual|diablo|baal|mephisto|andariel|duriel|radament|bloodraven|griswold|summoner|nihlathakboss|putriddefiler1|smith|council1|hephasto|cowking|uberizual|uberdiablo|uberbaal|ubermephisto|uberandariel|uberduriel)/.test(m)).map((m) => `<option${m === b.tc ? " selected" : ""}>${esc(m)}</option>`).join("")}</select></td>
+    <td><input data-b="${i}" data-f="name" value="${escHtml(b.name)}"></td>
+    <td><input data-b="${i}" data-f="look" list="mon-list" value="${escHtml(b.look)}" title="${escHtml("The game monster it looks like")}"></td>
+    <td><input data-b="${i}" data-f="level" value="${escHtml((b.level || []).join(", "))}"></td>
+    <td><input type="number" step="0.5" min="0.5" data-b="${i}" data-f="hp" value="${b.hp ?? 1}" title="${escHtml("Life, times that of Izual")}"></td>
+    <td><select data-b="${i}" data-f="tc" title="${escHtml("Loot: the drops of this game monster")}">${actCat.monsters.filter((m) => m === b.tc || /^(izual|diablo|baal|mephisto|andariel|duriel|radament|bloodraven|griswold|summoner|nihlathakboss|putriddefiler1|smith|council1|hephasto|cowking|uberizual|uberdiablo|uberbaal|ubermephisto|uberandariel|uberduriel)/.test(m)).map((m) => `<option${m === b.tc ? " selected" : ""}>${escHtml(m)}</option>`).join("")}</select></td>
     <td><button data-bdel="${i}">✕</button></td></tr>`).join("");
   const targets = (st) => {
-    if ("enter" in st) return `<select data-s="${st._i}" data-f="enter">${act.zones.map((z) => `<option value="${z.id}"${z.id === st.enter ? " selected" : ""}>${esc(z.name)}</option>`).join("")}</select>`;
-    if ("kill" in st) return `<select data-s="${st._i}" data-f="kill">${bossNames().map((b) => `<option${b === st.kill ? " selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
-    return `<select data-s="${st._i}" data-f="talk">${npcNames().map((n) => `<option${n === st.talk ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+    if ("enter" in st) return `<select data-s="${st._i}" data-f="enter">${act.zones.map((z) => `<option value="${z.id}"${z.id === st.enter ? " selected" : ""}>${escHtml(z.name)}</option>`).join("")}</select>`;
+    if ("kill" in st) return `<select data-s="${st._i}" data-f="kill">${bossNames().map((b) => `<option${b === st.kill ? " selected" : ""}>${escHtml(b)}</option>`).join("")}</select>`;
+    return `<select data-s="${st._i}" data-f="talk">${npcNames().map((n) => `<option${n === st.talk ? " selected" : ""}>${escHtml(n)}</option>`).join("")}</select>`;
   };
   const goals = act.questlog.goals || {};
   const stepRows = act.quest.map((st, i) => { st._i = i; const kind = "enter" in st ? "enter" : "kill" in st ? "kill" : "talk"; return `<tr>
     <td>${i}</td>
-    <td><select data-s="${i}" data-f="kind">${["enter", "kill", "talk"].map((k) => `<option value="${k}"${k === kind ? " selected" : ""}>${tr({ enter: "enter area", kill: "kill boss", talk: "talk to" }[k])}</option>`).join("")}</select></td>
+    <td><select data-s="${i}" data-f="kind">${["enter", "kill", "talk"].map((k) => `<option value="${k}"${k === kind ? " selected" : ""}>${({ enter: "enter area", kill: "kill boss", talk: "talk to" }[k])}</option>`).join("")}</select></td>
     <td>${targets(st)}</td>
-    <td><input data-s="${i}" data-f="quest" value="${esc(st.quest || "")}" placeholder="${esc(tr("(same quest)"))}" title="${esc(tr("A name here starts a new quest in the Quest Log"))}"></td>
-    <td><input data-s="${i}" data-f="goal" value="${esc(goals[i] || "")}" title="${esc(tr("Text in the Quest Log while this step is open; | starts a new line"))}"></td>
+    <td><input data-s="${i}" data-f="quest" value="${escHtml(st.quest || "")}" placeholder="${escHtml("(same quest)")}" title="${escHtml("A name here starts a new quest in the Quest Log")}"></td>
+    <td><input data-s="${i}" data-f="goal" value="${escHtml(goals[i] || "")}" title="${escHtml("Text in the Quest Log while this step is open; | starts a new line")}"></td>
     <td><button data-sdel="${i}">✕</button></td></tr>`; }).join("");
-  const quests = act.questlog.quests.map((q, i) => `<tr><td>${esc(q.name)}</td><td><input data-q="${i}" data-f="done" value="${esc(q.done || "")}"></td></tr>`).join("");
+  const quests = act.questlog.quests.map((q, i) => `<tr><td>${escHtml(q.name)}</td><td><input data-q="${i}" data-f="done" value="${escHtml(q.done || "")}"></td></tr>`).join("");
   $("#acts-body").innerHTML = `
-    <div class="ex-grid"><label>${tr("Act tab")} <input id="act-tab" value="${esc(act.questlog.tab)}" maxlength="6"></label><label>${tr("Act title")} <input id="act-title" value="${esc(act.questlog.title)}"></label></div>
-    <h4>${tr("Areas")}</h4><table class="act-table"><tr><th>ID</th><th>${tr("Name")}</th><th>${tr("Kind")}</th><th>${tr("Open from stage")}</th><th>${tr("Monsters")}</th><th>${tr("Monster level")}</th><th>${tr("Boss")}</th><th></th></tr>${zoneRows}</table>
-    <div class="prop-buttons"><button id="act-map-add" title="${esc(tr("An area with a fixed map that you design in the editor"))}">${tr("Add a map area")}</button></div>
-    <div class="prop-buttons"><select id="act-maze">${actCat.mazes.map((m) => `<option value="${m.id}">${esc(m.name)} (${m.id})</option>`).join("")}</select><button id="act-zone-add">${tr("Add a dungeon area")}</button></div>
-    <h4>${tr("Bosses and their loot")}</h4><table class="act-table"><tr><th>${tr("Name")}</th><th>${tr("Look")}</th><th>${tr("Level")}</th><th>${tr("Life")}</th><th>${tr("Loot like")}</th><th></th></tr>${bossRows}</table>
-    <div class="prop-buttons"><button id="act-boss-add">${tr("Add a boss")}</button></div>
-    <h4>${tr("Quest chain")}</h4><table class="act-table"><tr><th>${tr("Stage")}</th><th>${tr("Step")}</th><th>${tr("Target")}</th><th>${tr("New quest")}</th><th>${tr("Quest Log text")}</th><th></th></tr>${stepRows}</table>
-    <div class="prop-buttons"><button id="act-step-add">${tr("Add a step")}</button></div>
-    <h4>${tr("Quest Log: text when a quest is done")}</h4><table class="act-table">${quests}</table>
-    <p class="hint">${tr("NPC texts by quest stage are set in the NPCs tab; maps of the areas in the act file ({0}).").replace("{0}", "act6/act6.json")}</p>`;
+    <div class="ex-grid"><label>Act tab <input id="act-tab" value="${escHtml(act.questlog.tab)}" maxlength="6"></label><label>Act title <input id="act-title" value="${escHtml(act.questlog.title)}"></label></div>
+    <h4>Areas</h4><table class="act-table"><tr><th>ID</th><th>Name</th><th>Kind</th><th>Open from stage</th><th>Monsters</th><th>Monster level</th><th>Boss</th><th></th></tr>${zoneRows}</table>
+    <div class="prop-buttons"><button id="act-map-add" title="${escHtml("An area with a fixed map that you design in the editor")}">Add a map area</button></div>
+    <div class="prop-buttons"><select id="act-maze">${actCat.mazes.map((m) => `<option value="${m.id}">${escHtml(m.name)} (${m.id})</option>`).join("")}</select><button id="act-zone-add">Add a dungeon area</button></div>
+    <h4>Bosses and their loot</h4><table class="act-table"><tr><th>Name</th><th>Look</th><th>Level</th><th>Life</th><th>Loot like</th><th></th></tr>${bossRows}</table>
+    <div class="prop-buttons"><button id="act-boss-add">Add a boss</button></div>
+    <h4>Quest chain</h4><table class="act-table"><tr><th>Stage</th><th>Step</th><th>Target</th><th>New quest</th><th>Quest Log text</th><th></th></tr>${stepRows}</table>
+    <div class="prop-buttons"><button id="act-step-add">Add a step</button></div>
+    <h4>Quest Log: text when a quest is done</h4><table class="act-table">${quests}</table>
+    <p class="hint">${"NPC texts by quest stage are set in the NPCs tab; maps of the areas in the act file ({0}).".replace("{0}", "act6/act6.json")}</p>`;
   wireAct();
 }
 function questlogFromSteps() {
@@ -379,12 +378,12 @@ function wireAct() {
   body.querySelectorAll("[data-q]").forEach((el) => el.addEventListener("change", () => { act.questlog.quests[+el.dataset.q].done = el.value; }));
   body.querySelectorAll("[data-zdel]").forEach((el) => el.addEventListener("click", () => {
     const z = act.zones[+el.dataset.zdel];
-    if (act.quest.some((st) => st.enter === z.id)) return setStatus(tr("A quest step still uses this area"));
+    if (act.quest.some((st) => st.enter === z.id)) return setStatus("A quest step still uses this area");
     act.zones.splice(+el.dataset.zdel, 1); renderAct();
   }));
   body.querySelectorAll("[data-bdel]").forEach((el) => el.addEventListener("click", () => {
     const b = act.bosses[+el.dataset.bdel];
-    if (act.quest.some((st) => st.kill === b.name) || act.zones.some((z) => z.boss === b.name)) return setStatus(tr("An area or quest step still uses this boss"));
+    if (act.quest.some((st) => st.kill === b.name) || act.zones.some((z) => z.boss === b.name)) return setStatus("An area or quest step still uses this boss");
     act.bosses.splice(+el.dataset.bdel, 1); renderAct();
   }));
   body.querySelectorAll("[data-sdel]").forEach((el) => el.addEventListener("click", () => {
@@ -404,7 +403,7 @@ function wireAct() {
     const used = new Set(act.zones.filter((z) => z.offset).map((z) => z.offset.join(",")));
     let offset = null;
     for (let k = 0; k < 10 && !offset; k++) for (const y of [3300, 3550]) if (!used.has(`${4400 + 250 * k},${y}`)) { offset = [4400 + 250 * k, y]; break; }
-    if (!offset) return setStatus(tr("No free place for another generated area"));
+    if (!offset) return setStatus("No free place for another generated area");
     const name = prompt("Name of the new area:", "New Depths");
     if (!name) return;
     const key = (act.prefix || "a6").toUpperCase().replace(/^A/, "A") + name.replace(/[^A-Za-z0-9]/g, "").slice(0, 20);
@@ -432,19 +431,19 @@ function cleanAct() {
 async function saveAct() {
   questlogFromSteps();
   const r = await postJSON("world/spec", {}, cleanAct());
-  $("#acts-log").textContent = r.ok ? tr("Saved: {0}").replace("{0}", r.data.saved) : tr("Not saved: {0}").replace("{0}", r.data.error);
+  $("#acts-log").textContent = r.ok ? "Saved: {0}".replace("{0}", r.data.saved) : "Not saved: {0}".replace("{0}", r.data.error);
   return r.ok;
 }
 async function buildAct(exportToo) {
   if (!(await saveAct())) return;
   const name = exportToo ? (await (await fetch(api("modinfo"))).json()).name : null;
-  if (exportToo && !confirm(tr("Build the act, export the mod {0} and install World Waypoints and the quests into it?").replace("{0}", name))) return;
-  $("#acts-log").textContent = tr("Building the act … (about a minute)");
+  if (exportToo && !confirm("Build the act, export the mod {0} and install World Waypoints and the quests into it?".replace("{0}", name))) return;
+  $("#acts-log").textContent = "Building the act … (about a minute)";
   for (const b of ["#acts-build", "#acts-export"]) $(b).disabled = true;
   try {
     const r = await postJSON("world/build", {}, { export: name });
-    $("#acts-log").textContent = r.ok ? (r.data.export ? tr("Exported: {0} file(s) to {1}").replace("{0}", r.data.export.files).replace("{1}", r.data.export.mod) + "\n" : "") + r.data.log
-      : tr("Build failed: {0}").replace("{0}", r.data.error);
+    $("#acts-log").textContent = r.ok ? (r.data.export ? "Exported: {0} file(s) to {1}".replace("{0}", r.data.export.files).replace("{1}", r.data.export.mod) + "\n" : "") + r.data.log
+      : "Build failed: {0}".replace("{0}", r.data.error);
     if (r.ok) { presets = await (await fetch(api("presets"))).json(); loadEdited(); }
   } finally { for (const b of ["#acts-build", "#acts-export"]) $(b).disabled = false; }
 }

@@ -29,15 +29,14 @@ class Web(unittest.TestCase):
     def test_editor_script_is_valid(self):
         self.check(joined())
 
-    def test_translations_are_valid(self):
-        self.check((WEB / "i18n.js").read_text(encoding="utf-8"))
-
     def test_the_editor_is_english_only(self):
-        # no German texts and no language switch (the editor has one language)
-        for f in [WEB / "index.html", WEB / "i18n.js", *sorted((WEB / "src").glob("*.js"))]:
+        # no German texts, no language switch and no translation layer (the editor has one language)
+        self.assertFalse((WEB / "i18n.js").exists())
+        for f in [WEB / "index.html", *sorted((WEB / "src").glob("*.js"))]:
             text = f.read_text(encoding="utf-8")
             self.assertIsNone(re.search(r"[äöüÄÖÜß]", text), f.name)
             self.assertNotIn('id="lang"', text, f.name)
+            self.assertIsNone(re.search(r"(?<![\w$.])tr\(", text), f.name)
 
     def test_page_loads_the_editor_script(self):
         self.assertIn('src="/web/editor.js?v=', (WEB / "index.html").read_text(encoding="utf-8"))

@@ -1,5 +1,11 @@
 // ---------- selection ----------
 const raycaster = new THREE.Raycaster();
+// the view ray through the mouse position of an event (raycaster.ray), for picking and placing
+function aimAt(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  return raycaster;
+}
 let downPos = null;
 renderer.domElement.addEventListener("pointerdown", (e) => { if (e.button === 0) downPos = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener("pointerup", (e) => {
@@ -9,9 +15,7 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   const moved = Math.hypot(e.clientX - downPos[0], e.clientY - downPos[1]);
   downPos = null;
   if (moved > 4) return;
-  const r = renderer.domElement.getBoundingClientRect();
-  const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(p, camera);
+  aimAt(e);
   if (gameRoot.visible) {
     const gh = raycaster.intersectObjects(gameRoot.children.map((g) => g.userData.mesh), false)[0];
     if (gh) return selectGameObject(gh.object.parent);
@@ -33,8 +37,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
 
 function updateSelInfo() {
   const n = selection.length;
-  $("#sel-info").textContent = n ? tr("{0} selected").replace("{0}", n) + (hiddenIds.size ? " · " + tr("{0} hidden").replace("{0}", hiddenIds.size) : "")
-    : hiddenIds.size ? tr("{0} hidden").replace("{0}", hiddenIds.size) : "";
+  $("#sel-info").textContent = n ? "{0} selected".replace("{0}", n) + (hiddenIds.size ? " · " + "{0} hidden".replace("{0}", hiddenIds.size) : "")
+    : hiddenIds.size ? "{0} hidden".replace("{0}", hiddenIds.size) : "";
 }
 function select(objs) {
   if (objs.length && gameSelBox) markFigure(null);
@@ -90,7 +94,7 @@ gizmo.addEventListener("dragging-changed", (e) => {
   } else if (dragStart) {
     dragStart = null;
     const n = selection.length, mode = gizmo.getMode();
-    setStatus(tr(mode === "rotate" ? "{0} object(s) rotated" : mode === "scale" ? "{0} object(s) scaled" : "{0} object(s) moved").replace("{0}", n));
+    setStatus((mode === "rotate" ? "{0} object(s) rotated" : mode === "scale" ? "{0} object(s) scaled" : "{0} object(s) moved").replace("{0}", n));
     if ($("#follow-ground").checked && gizmo.getMode() === "translate") {
       for (const o of selection) { o.position.y = groundHeight(o.position.x, o.position.z); writeTransform(o); }
       showProps();
@@ -121,15 +125,14 @@ function groupedNames(objs) {
     const key = md?.filename ? md.filename.split("/").pop().replace(/(_lod\d)?\.model$/, "") : o.userData.entity.name;
     counts.set(key, (counts.get(key) || 0) + 1);
   }
-  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const rows = [...counts].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${esc(k)}`);
+  const rows = [...counts].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${escHtml(k)}`);
   return rows.slice(0, 12).join("<br>") + (rows.length > 12 ? `<br>… (${rows.length - 12} more)` : "");
 }
 function selectionExtent() {
   const box = new THREE.Box3();
   for (const o of selection) box.expandByPoint(o.position);
   const s = box.getSize(new THREE.Vector3());
-  return tr("Spread: {0} × {1} (height {2})").replace("{0}", s.x.toFixed(1)).replace("{1}", s.z.toFixed(1)).replace("{2}", s.y.toFixed(1));
+  return "Spread: {0} × {1} (height {2})".replace("{0}", s.x.toFixed(1)).replace("{1}", s.z.toFixed(1)).replace("{2}", s.y.toFixed(1));
 }
 function showProps() {
   const el = $("#props");
@@ -169,12 +172,12 @@ function showProps() {
     const linked = links[ent.id] ? `<div class="prop-model">Linked collision: ${links[ent.id].length} tile(s)</div>` : "";
     const explode = pf ? `<div class="prop-buttons"><button id="b-explode" title="Replace the prefab with its single objects so they can be edited one by one (on this map only)">Explode prefab</button></div>` : "";
     const rowBtn = `<div class="prop-buttons"><button id="b-row" title="Copies of the object in a straight line, e.g. a fence or a row of torches">Copies in a row</button><button id="b-circle" title="Copies around the object in a circle or an arc, e.g. a stone circle">Copies in a circle</button></div>`;
-    el.innerHTML = `<input class="prop-name" id="p-name" title="${tr("Name of the object (Enter keeps it)")}" spellcheck="false"><div class="prop-model">${what}</div>` + linked + explode + rowBtn +
+    el.innerHTML = `<input class="prop-name" id="p-name" title="Name of the object (Enter keeps it)" spellcheck="false"><div class="prop-model">${what}</div>` + linked + explode + rowBtn +
       row("Position", "p", [o.position.x, o.position.y, o.position.z].map((v) => v.toFixed(2))) +
       row("Rotation°", "r", [deg(e.x), deg(e.y), deg(e.z)]) +
       row("Scaling", "s", [o.scale.x, o.scale.y, o.scale.z].map((v) => v.toFixed(3))) +
       lightProps(o) +
-      `<div class="prop-row"><span title="${tr("Scale on all axes at once")}">${tr("Size")}</span><input type="number" step="0.05" min="0.01" id="p-uniform" value="${o.scale.x.toFixed(3)}"></div>` + buttons;
+      `<div class="prop-row"><span title="Scale on all axes at once">Size</span><input type="number" step="0.05" min="0.01" id="p-uniform" value="${o.scale.x.toFixed(3)}"></div>` + buttons;
     wireLightProps(o);
     $("#p-name").value = ent.name;
     $("#p-name").addEventListener("change", (ev) => renameObject(o, ev.target.value));
@@ -182,7 +185,7 @@ function showProps() {
       ev.stopImmediatePropagation();
       const v = parseFloat(ev.target.value);
       if (!(v > 0)) return;
-      transformSelection((x) => x.scale.setScalar(v), tr("Size {0}").replace("{0}", v));
+      transformSelection((x) => x.scale.setScalar(v), "Size {0}".replace("{0}", v));
     });
     el.querySelectorAll("input[data-key]").forEach((inp) => inp.addEventListener("change", () => {
       const entry = beginEdit();
@@ -281,9 +284,9 @@ async function restoreState(entry, direction) {
 function updateUndoButtons() {
   $("#btn-undo").disabled = !undoStack.length;
   $("#btn-redo").disabled = !redoStack.length;
-  const last = (s) => (s.length && s[s.length - 1].label ? ` · ${tr(s[s.length - 1].label)}` : "");
-  $("#btn-undo").title = tr("Ctrl+Z · {0} step(s)").replace("{0}", undoStack.length) + last(undoStack);
-  $("#btn-redo").title = tr("Ctrl+Y · {0} step(s)").replace("{0}", redoStack.length) + last(redoStack);
+  const last = (s) => (s.length && s[s.length - 1].label ? ` · ${s[s.length - 1].label}` : "");
+  $("#btn-undo").title = "Ctrl+Z · {0} step(s)".replace("{0}", undoStack.length) + last(undoStack);
+  $("#btn-redo").title = "Ctrl+Y · {0} step(s)".replace("{0}", redoStack.length) + last(redoStack);
 }
 // undo and redo run one after the other: a held Ctrl+Z would otherwise rebuild objects twice at once
 let undoQueue = Promise.resolve();
@@ -345,7 +348,7 @@ function modelEntity(modelPath, pos, quat = null, scale = 1, suffix = "") {
 }
 
 async function placeModel(modelPath, at = null) {
-  if (!doc) return setStatus(tr("Open a map first."));
+  if (!doc) return setStatus("Open a map first.");
   beginEdit();
   const base = modelPath.split("/").pop().replace(/\.model$/, "");
   const tgt = at || orbit.target;
@@ -381,7 +384,7 @@ async function duplicate() {
 
 async function removeSelected() {
   if (!selection.length) return;
-  if (options.confirmDelete && selection.length > options.confirmDelete && !confirm(tr("Delete {0} objects?").replace("{0}", selection.length))) return;
+  if (options.confirmDelete && selection.length > options.confirmDelete && !confirm("Delete {0} objects?".replace("{0}", selection.length))) return;
   const entry = beginEdit();
   const gone = selection.map((o) => o.userData.entity);
   const goneSet = new Set(gone);
@@ -404,7 +407,7 @@ async function removeSelected() {
 
 async function save() {
   if (!doc) return;
-  if (!dirty) return setStatus(tr("Nothing to save"));
+  if (!dirty) return setStatus("Nothing to save");
   const r = await postJSON("preset", { path: presetPath }, doc);
   if (r.ok) {
     dirty = false;
@@ -413,7 +416,7 @@ async function save() {
     renderTabs();
     updateSceneInfo();
     setStatus("Saved: " + presetPath.replace("data/hd/env/preset/", ""));
-    $("#btn-save").title = tr("Ctrl+S · last saved {0}").replace("{0}", new Date().toLocaleTimeString(locale()));
+    $("#btn-save").title = "Ctrl+S · last saved {0}".replace("{0}", new Date().toLocaleTimeString(locale()));
     const li = document.querySelector(`#preset-list li[data-path="${presetPath}"]`);
     if (li) li.classList.add("edited");
     editedMaps.add(presetPath);
@@ -556,9 +559,7 @@ async function followCollision(objs, entry) {
 
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function tileAt(e) {
-  const r = renderer.domElement.getBoundingClientRect();
-  const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(p, camera);
+  aimAt(e);
   const hit = groundHit(raycaster.ray);  // the tile under the mouse also on hills
   if (!hit || !coll) return null;
   // tile tools paint 10x10 unit tiles, subtile tools 2x2 unit subtiles (5 per tile)
@@ -592,12 +593,12 @@ function clearStroke() {
 function setTool(t) {
   $("#tool").value = t;
   $("#tool").dispatchEvent(new Event("change"));
-  setStatus(tr("Tool: {0}").replace("{0}", $("#tool").selectedOptions[0].textContent));
+  setStatus("Tool: {0}".replace("{0}", $("#tool").selectedOptions[0].textContent));
 }
 function setBrush(step) {
   const sel = $("#brush"), i = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + step));
   sel.selectedIndex = i;
-  setStatus(tr("Brush {0}").replace("{0}", sel.options[i].textContent));
+  setStatus("Brush {0}".replace("{0}", sel.options[i].textContent));
 }
 const brush = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 10), new THREE.MeshBasicMaterial({ color: 0xffd400, wireframe: true, depthTest: false }));
 brush.renderOrder = 11;

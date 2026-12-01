@@ -107,20 +107,19 @@ function applyOptions() {
 function renderOptions() {
   const box = $("#opt-body");
   box.textContent = "";
-  const search = Object.assign(document.createElement("input"), { id: "opt-search", placeholder: tr("Search the options …") });
+  const search = Object.assign(document.createElement("input"), { id: "opt-search", placeholder: "Search the options …" });
   search.addEventListener("input", () => filterOptions(search.value));
   box.append(search);
   for (const [section, items] of OPTION_FORM) {
     const h = document.createElement("h4");
-    h.textContent = tr(section);
+    h.textContent = section;
     box.append(h);
     const grid2 = document.createElement("div");
     grid2.className = "opt-grid";
     for (const [key, label, kind, min, max, step] of items) {
       const l = document.createElement("label");
-      l.dataset.en = label;  // the search finds the English words too
       const span = document.createElement("span");
-      span.textContent = tr(label);
+      span.textContent = label;
       const inp = document.createElement("input");
       inp.dataset.opt = key;
       if (kind === "check") { inp.type = "checkbox"; inp.checked = !!options[key]; }
@@ -134,7 +133,7 @@ function renderOptions() {
       });
       l.append(span, inp);
       if (kind === "color" && key === "bg") {  // a colour field always holds a colour: this button empties it again
-        const reset = Object.assign(document.createElement("button"), { textContent: "↺", title: tr("From the light again") });
+        const reset = Object.assign(document.createElement("button"), { textContent: "↺", title: "From the light again" });
         reset.addEventListener("click", (e) => {
           e.preventDefault();
           options.bg = "";
@@ -169,27 +168,27 @@ function translateKey(key) {
 }
 function renderKeyOptions(box) {
   const h = document.createElement("h4");
-  h.textContent = tr("Keyboard shortcuts");
+  h.textContent = "Keyboard shortcuts";
   box.append(h);
   const hint = document.createElement("div");
   hint.className = "hint";
-  hint.textContent = tr("Click a field and press a letter or digit key. Shift and Ctrl combinations stay as they are.");
+  hint.textContent = "Click a field and press a letter or digit key. Shift and Ctrl combinations stay as they are.";
   box.append(hint);
   const grid2 = document.createElement("div");
   grid2.className = "opt-grid";
   for (const [key, label] of KEY_ACTIONS) {
     const l = document.createElement("label");
     const span = document.createElement("span");
-    span.textContent = tr(label);
+    span.textContent = label;
     const inp = Object.assign(document.createElement("input"), { value: (keyMap[key] || key).toUpperCase(), readOnly: true, className: "key-input" });
     inp.addEventListener("keydown", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       const k = ev.key.toLowerCase();
       if (ev.key === "Escape" || ev.key === "Tab") return;
-      if (!/^[a-z0-9]$/.test(k)) return setStatus(tr("Only letters and digits"));
+      if (!/^[a-z0-9]$/.test(k)) return setStatus("Only letters and digits");
       const taken = KEY_ACTIONS.find(([b]) => b !== key && (keyMap[b] || b) === k) || FIXED_KEYS.find(([b]) => b === k);
-      if (taken) return setStatus(tr("{0} is used by: {1}").replace("{0}", k.toUpperCase()).replace("{1}", tr(taken[1])));
+      if (taken) return setStatus("{0} is used by: {1}".replace("{0}", k.toUpperCase()).replace("{1}", taken[1]));
       if (k === key) delete keyMap[key]; else keyMap[key] = k;
       localStorage.setItem("keyMap", JSON.stringify(keyMap));
       inp.value = k.toUpperCase();
@@ -198,17 +197,17 @@ function renderKeyOptions(box) {
     grid2.append(l);
   }
   box.append(grid2);
-  const tourBtn = Object.assign(document.createElement("button"), { textContent: tr("Show the tour again") });
+  const tourBtn = Object.assign(document.createElement("button"), { textContent: "Show the tour again" });
   tourBtn.addEventListener("click", () => { $("#options-dialog").classList.add("hidden"); showTour(0); });
   box.append(tourBtn);
-  const reset = Object.assign(document.createElement("button"), { textContent: tr("Default keys") });
+  const reset = Object.assign(document.createElement("button"), { textContent: "Default keys" });
   reset.addEventListener("click", () => { keyMap = {}; localStorage.removeItem("keyMap"); renderOptions(); });
   box.append(reset);
 }
 $("#btn-options").addEventListener("click", () => { renderOptions(); $("#options-dialog").classList.remove("hidden"); });
 $("#opt-close").addEventListener("click", () => $("#options-dialog").classList.add("hidden"));
 $("#opt-reset").addEventListener("click", () => {
-  if (!confirm(tr("Reset all options to their defaults?"))) return;
+  if (!confirm("Reset all options to their defaults?")) return;
   options = { ...OPTION_DEFAULTS };
   localStorage.setItem("options", JSON.stringify(options));
   applyOptions(); renderOptions();
@@ -221,8 +220,7 @@ renderer.domElement.addEventListener("pointerdown", (e) => { if (e.button === 2)
 renderer.domElement.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   if (!rightDown || Math.hypot(e.clientX - rightDown[0], e.clientY - rightDown[1]) > 4 || tool !== "objects" || !root) return;
-  const r = renderer.domElement.getBoundingClientRect();
-  raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  aimAt(e);
   let hit = null;
   for (const h of raycaster.intersectObject(root, true)) {
     let o = h.object;
@@ -232,28 +230,28 @@ renderer.domElement.addEventListener("contextmenu", (e) => {
   if (hit && !selection.includes(hit)) select([hit]);
   const has = selection.length > 0, md = has && comp(primary().userData.entity, "ModelDefinitionComponent");
   const items = [
-    [tr("Duplicate"), "Ctrl+D", has, duplicate],
-    [tr("Copy"), "Ctrl+C", has, copySelection],
-    [tr("Paste here"), "Ctrl+V", !!localStorage.getItem("d2r-clipboard"), paste],
-    [tr("Paste at the original places"), "Ctrl+Shift+V", !!localStorage.getItem("d2r-clipboard"), pasteInPlace],
-    [tr("Copy the position"), "", has, copyPosition],
-    [tr("Copy as JSON"), "", has, copyAsJson],
-    [tr("Copy rotation and size"), "", has, copyTransform],
-    [tr("Paste rotation and size"), "", has && !!transformClip, pasteTransform],
+    ["Duplicate", "Ctrl+D", has, duplicate],
+    ["Copy", "Ctrl+C", has, copySelection],
+    ["Paste here", "Ctrl+V", !!localStorage.getItem("d2r-clipboard"), paste],
+    ["Paste at the original places", "Ctrl+Shift+V", !!localStorage.getItem("d2r-clipboard"), pasteInPlace],
+    ["Copy the position", "", has, copyPosition],
+    ["Copy as JSON", "", has, copyAsJson],
+    ["Copy rotation and size", "", has, copyTransform],
+    ["Paste rotation and size", "", has && !!transformClip, pasteTransform],
     null,
-    [tr("Replace with the preview model"), "", has && !!previewPath, replaceWithPreview],
-    [tr("Select same model"), "", !!md, selectSameModel],
-    [tr("Select same kind"), "", has, selectSameKind],
-    [tr("Drop to ground"), "G", has, dropToGround],
-    [tr("Random rotation"), "", has, randomRotate],
-    [tr("Focus the selection"), "F", has, focusSelection],
+    ["Replace with the preview model", "", has && !!previewPath, replaceWithPreview],
+    ["Select same model", "", !!md, selectSameModel],
+    ["Select same kind", "", has, selectSameKind],
+    ["Drop to ground", "G", has, dropToGround],
+    ["Random rotation", "", has, randomRotate],
+    ["Focus the selection", "F", has, focusSelection],
     null,
-    [tr("Save as group"), "Ctrl+G", has, saveGroup],
-    [tr("Save the selection as a kit"), "", has, saveKit],
-    [tr("Hide the selection"), "H", has, hideSelection],
-    [tr("Lock the selection"), "Ctrl+L", has, lockSelection],
+    ["Save as group", "Ctrl+G", has, saveGroup],
+    ["Save the selection as a kit", "", has, saveKit],
+    ["Hide the selection", "H", has, hideSelection],
+    ["Lock the selection", "Ctrl+L", has, lockSelection],
     null,
-    [tr("Delete"), "Del", has, removeSelected],
+    ["Delete", "Del", has, removeSelected],
   ];
   const menu = $("#ctx-menu");
   menu.textContent = "";
@@ -325,30 +323,30 @@ const thumbObserver = new IntersectionObserver((entries) => {
 // ---------- where is a model used? ----------
 let usageToken = 0;
 async function showUsage() {
-  if (!previewPath) return setStatus(tr("Choose a model in the list first"));
+  if (!previewPath) return setStatus("Choose a model in the list first");
   const box = $("#usage-box");
   box.classList.remove("hidden");
   const token = ++usageToken, model = previewPath;  // a newer search (another model) ends this one
   for (;;) {
     let r;
-    try { r = await (await fetch(api("usage", { model }))).json(); } catch { r = { error: tr("No connection to the editor program") }; }
+    try { r = await (await fetch(api("usage", { model }))).json(); } catch { r = { error: "No connection to the editor program" }; }
     if (token !== usageToken || box.classList.contains("hidden")) return;
-    if (r.error || !r.state || r.state === "error") { box.textContent = r.error || tr("The search failed"); return; }
+    if (r.error || !r.state || r.state === "error") { box.textContent = r.error || "The search failed"; return; }
     if (r.state !== "ready") {
-      box.textContent = tr("Looking through all maps once … {0}/{1}").replace("{0}", r.done).replace("{1}", r.total);
+      box.textContent = "Looking through all maps once … {0}/{1}".replace("{0}", r.done).replace("{1}", r.total);
       await new Promise((ok) => setTimeout(ok, 1000));
       continue;
     }
     box.textContent = "";
     const head = document.createElement("div");
     head.className = "hint";
-    head.textContent = tr("{0} used in {1} map(s):").replace("{0}", model.split("/").pop()).replace("{1}", r.maps.length);
+    head.textContent = "{0} used in {1} map(s):".replace("{0}", model.split("/").pop()).replace("{1}", r.maps.length);
     box.append(head);
     for (const m of r.maps.slice(0, 200)) {
       const a = document.createElement("div");
       a.className = "usage-item";
       a.textContent = m.replace("data/hd/env/preset/", "");
-      a.title = tr("Open this map");
+      a.title = "Open this map";
       a.addEventListener("click", () => openPreset(m));
       box.append(a);
     }
@@ -378,9 +376,9 @@ function showTour(i) {
   const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2 - 100, top: innerHeight / 2 - 50, width: 200, height: 100, right: innerWidth / 2 + 100, bottom: innerHeight / 2 + 50 };
   Object.assign(hl.style, { left: `${r.left - 4}px`, top: `${r.top - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px` });
   hl.classList.remove("hidden");
-  $("#tour-text").textContent = tr(text);
+  $("#tour-text").textContent = text;
   $("#tour-count").textContent = `${i + 1}/${TOUR.length}`;
-  $("#tour-next").textContent = tr(i === TOUR.length - 1 ? "Done" : "Next");
+  $("#tour-next").textContent = (i === TOUR.length - 1 ? "Done" : "Next");
   box.classList.remove("hidden");
   const bw = box.offsetWidth, bh = box.offsetHeight;
   let x = r.right + 12, y = r.top;
@@ -409,7 +407,7 @@ function renderTabs() {
     name.textContent = (unsaved ? "● " : "") + t.path.replace("data/hd/env/preset/", "").replace(/\.json$/, "");
     const x = document.createElement("button");
     x.textContent = "✕";
-    x.title = tr("Close the tab (unsaved work stays as a draft)");
+    x.title = "Close the tab (unsaved work stays as a draft)";
     x.addEventListener("click", (e) => { e.stopPropagation(); closeTab(t.path); });
     b.append(name, x);
     b.addEventListener("click", () => switchTab(t.path));
@@ -429,8 +427,8 @@ async function keepAsDraft() {
   let r = null;
   try { r = await postJSON("draft", { path: presetPath }, doc); } catch { /* server not reachable */ }
   if (!r || !r.ok) {
-    setStatus(tr("The unsaved work could not be kept as a draft"));
-    return confirm(tr("The unsaved work could not be kept as a draft. Leave this map anyway (the changes are lost)?"));
+    setStatus("The unsaved work could not be kept as a draft");
+    return confirm("The unsaved work could not be kept as a draft. Leave this map anyway (the changes are lost)?");
   }
   const t = mapTabs.find((x) => x.path === presetPath);
   if (t) t.draft = true;
@@ -470,20 +468,20 @@ async function openMods() {
 $("#mm-check").addEventListener("click", async () => {
   const r = await (await fetch(api("mods/check", { a: $("#mm-a").value, b: $("#mm-b").value }))).json();
   if (r.error) return ($("#mm-result").textContent = r.error);
-  const kinds = { table: tr("data table: merged row by row"), strings: tr("texts: merged by key"), file: tr("file: only one can win") };
+  const kinds = { table: "data table: merged row by row", strings: "texts: merged by key", file: "file: only one can win" };
   $("#mm-result").textContent = r.conflicts.length
-    ? tr("{0} file(s) changed by both:").replace("{0}", r.conflicts.length) + "\n" + r.conflicts.map((c) => `  ${c.file}  (${kinds[c.kind]})`).join("\n")
-    : tr("No file is changed by both mods: they work side by side when merged.");
+    ? "{0} file(s) changed by both:".replace("{0}", r.conflicts.length) + "\n" + r.conflicts.map((c) => `  ${c.file}  (${kinds[c.kind]})`).join("\n")
+    : "No file is changed by both mods: they work side by side when merged.";
   if (!$("#mm-out").value) $("#mm-out").value = `${$("#mm-a").value}_${$("#mm-b").value}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
 });
 $("#mm-merge").addEventListener("click", async () => {
   const r = await postJSON("mods/merge", { a: $("#mm-a").value, b: $("#mm-b").value, out: $("#mm-out").value, bwins: $("#mm-bwins").checked ? 1 : 0 });
   if (!r.ok) return ($("#mm-result").textContent = r.data.error);
   const d = r.data;
-  let msg = d.written ? tr("Merged mod written: {0}").replace("{0}", d.written) : tr("Not merged: these files clash (tick \"second mod wins\" to take the second mod's version):");
+  let msg = d.written ? "Merged mod written: {0}".replace("{0}", d.written) : "Not merged: these files clash (tick \"second mod wins\" to take the second mod's version):";
   if (d.clashes.length) msg += "\n" + d.clashes.map((c) => "  ✗ " + c).join("\n");
-  if (d.merged.length) msg += "\n" + tr("Merged row by row:") + "\n" + d.merged.map((c) => "  ✓ " + c).join("\n");
-  if (d.warnings.length) msg += "\n" + tr("Check:") + "\n" + d.warnings.map((c) => "  ! " + c).join("\n");
+  if (d.merged.length) msg += "\n" + "Merged row by row:" + "\n" + d.merged.map((c) => "  ✓ " + c).join("\n");
+  if (d.warnings.length) msg += "\n" + "Check:" + "\n" + d.warnings.map((c) => "  ! " + c).join("\n");
   $("#mm-result").textContent = msg;
 });
 $("#ex-mods").addEventListener("click", () => { $("#export-dialog").classList.add("hidden"); openMods(); });
@@ -492,16 +490,16 @@ $("#mm-close").addEventListener("click", () => $("#mods-dialog").classList.add("
 // ---------- new map: a copy of a game map under a new name, optionally empty ----------
 async function newMap() {
   const template = presetPath;
-  if (!template) return setStatus(tr("Open the map to copy first (its size and ground are used)."));
+  if (!template) return setStatus("Open the map to copy first (its size and ground are used).");
   const name = prompt("Name of the new map (small letters, digits, _). It is a copy of the open map:", "my_map");
   if (!name) return;
-  const empty = confirm(tr("Remove all models and game objects from the copy (keep only the ground)?"));
+  const empty = confirm("Remove all models and game objects from the copy (keep only the ground)?");
   const r = await postJSON("newmap", {}, { template, name: name.toLowerCase(), empty });
-  if (!r.ok) return setStatus(tr("No new map: {0}").replace("{0}", r.data.error));
+  if (!r.ok) return setStatus("No new map: {0}".replace("{0}", r.data.error));
   presets = await (await fetch(api("presets"))).json();
   await loadEdited();
   await openPreset(r.data.path);
-  setStatus(tr("New map {0} ({1} × {2} tiles). Use it as an area in the act editor or with \"Take over a map\".")
+  setStatus("New map {0} ({1} × {2} tiles). Use it as an area in the act editor or with \"Take over a map\"."
     .replace("{0}", r.data.path.replace("data/hd/env/preset/", "")).replace("{1}", r.data.size[0]).replace("{2}", r.data.size[1]));
 }
 $("#preset-new").addEventListener("click", newMap);
@@ -524,7 +522,7 @@ async function addMapArea() {
       if (row) break;
     }
   }
-  if (!row) return setStatus(tr("No game level uses maps of this folder; choose a map from another folder"));
+  if (!row) return setStatus("No game level uses maps of this folder; choose a map from another folder");
   const taken = act.zones.filter((z) => z.offset).map((z) => [z.offset[0], z.offset[1], 220, 220]);
   const free = await (await fetch(api("world/free", { w: info.size[0], h: info.size[1], taken: JSON.stringify(taken) }))).json();
   if (free.error) return setStatus(free.error);
@@ -539,7 +537,7 @@ async function addMapArea() {
     offset: free.offset, monsters: ["fallen1", "skeleton1"], mlvl: [45, 69, 85],
     design: { keep_map: true, keep_objects: true, objects: [] } });
   renderAct();
-  setStatus(tr("Area {0} added at {1}, {2}. After the first build its map is in the project: edit it there, later builds keep it.")
+  setStatus("Area {0} added at {1}, {2}. After the first build its map is in the project: edit it there, later builds keep it."
     .replace("{0}", name).replace("{1}", free.offset[0]).replace("{2}", free.offset[1]));
 }
 
@@ -605,24 +603,24 @@ function updateFx() {
 
 // ---------- into the game: start right at the view centre of this map ----------
 async function playHere() {
-  if (!presetPath) return setStatus(tr("Open a map first."));
+  if (!presetPath) return setStatus("Open a map first.");
   const at = orbit.target.clone();
   // asked first: a "no" must not save the map either
-  if (!confirm(tr("Export the mod and start the game at the view centre of this map? (The game must be closed.)"))) return;
+  if (!confirm("Export the mod and start the game at the view centre of this map? (The game must be closed.)")) return;
   if (dirty) await save();
   if (dirty) return;  // saving failed (the status line says why): the game would get the old map
-  setStatus(tr("Exporting and starting the game …"));
+  setStatus("Exporting and starting the game …");
   const r = await postJSON("play", {}, { path: presetPath, x: at.x, z: at.z });
-  if (!r.ok) return setStatus(tr("Not started: {0}").replace("{0}", r.data.error));
-  setStatus(tr("The game starts with mod {0} and goes to {1}; after that it is yours.").replace("{0}", r.data.mod).replace("{1}", r.data.levelName));
+  if (!r.ok) return setStatus("Not started: {0}".replace("{0}", r.data.error));
+  setStatus("The game starts with mod {0} and goes to {1}; after that it is yours.".replace("{0}", r.data.mod).replace("{1}", r.data.levelName));
 }
 $("#btn-play").addEventListener("click", playHere);
 
 async function testAct() {
-  if (!confirm(tr("Test the act in the game: export first with \"Build and export\". The game starts on the second monitor, muted, visits every area and closes. Start?"))) return;
+  if (!confirm("Test the act in the game: export first with \"Build and export\". The game starts on the second monitor, muted, visits every area and closes. Start?")) return;
   const r = await postJSON("world/test");
-  if (!r.ok) return ($("#acts-log").textContent = tr("Test not started: {0}").replace("{0}", r.data.error));
-  $("#acts-log").textContent = tr("Act test running: {0} areas …").replace("{0}", r.data.areas);
+  if (!r.ok) return ($("#acts-log").textContent = "Test not started: {0}".replace("{0}", r.data.error));
+  $("#acts-log").textContent = "Act test running: {0} areas …".replace("{0}", r.data.areas);
   const poll = async () => {
     let s;
     try { s = await (await fetch(api("play"))).json(); } catch { return setTimeout(poll, 4000); }  // busy: ask again
@@ -810,7 +808,7 @@ async function loadStampMasks() {
     const s = $(id), keep = s.value;
     s.textContent = "";
     layers.forEach((o) => s.append(new Option(o.text, o.value)));
-    s.append(new Option(tr("– no layer (paints nothing)"), 4294967295));  // as the game's own stamps leave a channel empty
+    s.append(new Option("– no layer (paints nothing)", 4294967295));  // as the game's own stamps leave a channel empty
     if (keep !== "") s.value = keep;
   }
 }
@@ -818,7 +816,7 @@ let stampOn = false, stampStroke = null;
 function toggleStampBrush() {
   stampOn = !stampOn;
   $("#st-brush").classList.toggle("active", stampOn);
-  setStatus(stampOn ? tr("Ground brush: click or drag to stamp (Esc ends it)") : tr("Ground brush off"));
+  setStatus(stampOn ? "Ground brush: click or drag to stamp (Esc ends it)" : "Ground brush off");
 }
 async function placeStamp(at, yaw = null) {
   const size = Math.max(2, +$("#st-size").value || 20), strength = Math.max(0, Math.min(1, +$("#st-strength").value || 0.6));
@@ -838,7 +836,7 @@ async function placeStamp(at, yaw = null) {
 renderer.domElement.addEventListener("pointerdown", (e) => {
   if (!stampOn || e.button !== 0 || tool !== "objects") return;
   e.stopImmediatePropagation();
-  if (!doc || !cursorGround || !$("#st-mask").value) return setStatus(tr("Open a map and choose a mask first"));
+  if (!doc || !cursorGround || !$("#st-mask").value) return setStatus("Open a map and choose a mask first");
   beginEdit();
   stampStroke = { last: null, made: [] };
   orbit.enabled = false;
@@ -860,7 +858,7 @@ window.addEventListener("pointerup", async () => {
   if (!s.last && cursorGround) s.made.push(await placeStamp(cursorGround.clone()));
   if (!s.made.length) { undoStack.pop(); return; }
   markDirty();
-  setStatus(tr("{0} ground stamp(s) placed").replace("{0}", s.made.length));
+  setStatus("{0} ground stamp(s) placed".replace("{0}", s.made.length));
 });
 $("#st-brush").addEventListener("click", toggleStampBrush);
 $("#st-box").addEventListener("toggle", () => { if ($("#st-box").open) loadStampMasks(); });
@@ -885,11 +883,11 @@ async function lootOpen(name) {
   if (r.error) return setStatus(r.error);
   document.querySelectorAll("#lt-list li").forEach((li) => li.classList.toggle("active", li.textContent === name));
   const f = r.fields, box = $("#lt-form");
-  const num = (k, label, title) => `<label title="${title || ""}">${tr(label)} <input data-tc="${k}" value="${f[k] || ""}"></label>`;
-  let html = `<h4><span translate="no">${name}</span>${r.changed ? ` <span class="changed">(${tr("changed")})</span>` : ""}</h4><div class="tc-grid">` +
-    num("Picks", "Picks", tr("How many times the list is drawn (negative: every entry its Prob times)")) + num("NoDrop", "Nothing (weight)") +
+  const num = (k, label, title) => `<label title="${title || ""}">${label} <input data-tc="${k}" value="${f[k] || ""}"></label>`;
+  let html = `<h4><span translate="no">${name}</span>${r.changed ? ` <span class="changed">(changed)</span>` : ""}</h4><div class="tc-grid">` +
+    num("Picks", "Picks", "How many times the list is drawn (negative: every entry its Prob times)") + num("NoDrop", "Nothing (weight)") +
     num("Unique", "Unique (per mille)") + num("Set", "Set (per mille)") + num("Rare", "Rare (per mille)") + num("Magic", "Magic (per mille)") + "</div>" +
-    `<table class="act-table"><tr><th>${tr("Entry (treasure class or item code)")}</th><th>${tr("Weight")}</th></tr>`;
+    `<table class="act-table"><tr><th>Entry (treasure class or item code)</th><th>Weight</th></tr>`;
   for (let i = 1; i <= 10; i++) html += `<tr><td><input data-tc="Item${i}" list="tc-names" value="${f["Item" + i] || ""}"></td><td><input data-tc="Prob${i}" value="${f["Prob" + i] || ""}"></td></tr>`;
   box.innerHTML = html + "</table>";
   $("#lt-save").disabled = $("#lt-reset").disabled = false;
@@ -898,11 +896,11 @@ $("#lt-q").addEventListener("input", () => { clearTimeout(lootSearch.t); lootSea
 $("#lt-save").addEventListener("click", async () => {
   const fields = Object.fromEntries([...document.querySelectorAll("[data-tc]")].map((i) => [i.dataset.tc, i.value]));
   const r = await postJSON("loot", {}, { name: lootName, fields });
-  setStatus(r.ok ? tr("Loot {0} saved; it goes into the mod with the export").replace("{0}", lootName) : tr("Not saved: {0}").replace("{0}", r.data.error));
+  setStatus(r.ok ? "Loot {0} saved; it goes into the mod with the export".replace("{0}", lootName) : "Not saved: {0}".replace("{0}", r.data.error));
   if (r.ok) lootOpen(lootName);
 });
 $("#lt-reset").addEventListener("click", async () => {
-  if (!confirm(tr("Put {0} back as in the game?").replace("{0}", lootName))) return;
+  if (!confirm("Put {0} back as in the game?".replace("{0}", lootName))) return;
   await postJSON("loot", {}, { name: lootName, reset: true });
   lootOpen(lootName);
 });

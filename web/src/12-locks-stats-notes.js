@@ -19,14 +19,14 @@ function lockSelection() {
   saveLocks();
   const n = selection.length;
   select([]);
-  setStatus(tr("{0} object(s) locked · Ctrl+Shift+L unlocks all").replace("{0}", n));
+  setStatus("{0} object(s) locked · Ctrl+Shift+L unlocks all".replace("{0}", n));
   renderObjectList();
 }
 function unlockAll() {
   const n = lockedIds.size;
   lockedIds.clear();
   saveLocks();
-  setStatus(tr("{0} object(s) unlocked").replace("{0}", n));
+  setStatus("{0} object(s) unlocked".replace("{0}", n));
   renderObjectList();
 }
 
@@ -47,18 +47,18 @@ function showHoverBox(o) {
 // ---------- more object tools: random size, onto the grid, reset rotation or size ----------
 function randomSize() {
   return transformSelection((o) => o.scale.multiplyScalar(0.9 + Math.random() * 0.2),
-    tr("{0} object(s) got a random size (±10%)").replace("{0}", selection.length));
+    "{0} object(s) got a random size (±10%)".replace("{0}", selection.length));
 }
 function snapToGrid() {
   const s = +$("#snap-t").value || 0.5;
   return transformSelection((o) => { o.position.x = Math.round(o.position.x / s) * s; o.position.z = Math.round(o.position.z / s) * s; },
-    tr("Onto the grid ({0} units)").replace("{0}", s));
+    "Onto the grid ({0} units)".replace("{0}", s));
 }
 function resetRotation() {
-  return transformSelection((o) => o.quaternion.identity(), tr("Rotation reset"));
+  return transformSelection((o) => o.quaternion.identity(), "Rotation reset");
 }
 function resetSize() {
-  return transformSelection((o) => o.scale.set(1, 1, 1), tr("Size reset"));
+  return transformSelection((o) => o.scale.set(1, 1, 1), "Size reset");
 }
 // Shift+, / Shift+.: the whole selection turns around its middle
 function turnGroup(sign) {
@@ -69,13 +69,13 @@ function turnGroup(sign) {
   return transformSelection((o) => {
     o.position.sub(c).applyQuaternion(q).add(c);
     o.quaternion.premultiply(q);
-  }, tr("Selection turned by {0}° around its middle").replace("{0}", deg));
+  }, "Selection turned by {0}° around its middle".replace("{0}", deg));
 }
 async function copyAsJson() {
   if (!selection.length) return;
   const text = JSON.stringify(selection.map((o) => o.userData.entity), null, 1);
-  try { await navigator.clipboard.writeText(text); setStatus(tr("{0} object(s) copied as JSON").replace("{0}", selection.length)); }
-  catch { setStatus(tr("The clipboard could not be used")); }
+  try { await navigator.clipboard.writeText(text); setStatus("{0} object(s) copied as JSON".replace("{0}", selection.length)); }
+  catch { setStatus("The clipboard could not be used"); }
 }
 async function renameObject(o, name) {
   name = name.trim();
@@ -84,7 +84,7 @@ async function renameObject(o, name) {
   o.userData.entity.name = name;
   markDirty();
   renderObjectList();
-  setStatus(tr("Renamed to {0}").replace("{0}", name));
+  setStatus("Renamed to {0}".replace("{0}", name));
 }
 
 // ---------- the map's border (its size in tiles, from the DS1) ----------
@@ -104,7 +104,7 @@ function updateMapBorder(c) {
 
 // ---------- map statistics (View menu) ----------
 function mapStats() {
-  if (!doc) return setStatus(tr("Open a map first."));
+  if (!doc) return setStatus("Open a map first.");
   const kinds = new Map(), models = new Map();
   for (const e of doc.entities) {
     const k = kindOf(e)[1];
@@ -115,20 +115,20 @@ function mapStats() {
   const go = gameObjects?.objects || [];
   const lines = [
     presetPath.replace("data/hd/env/preset/", ""),
-    coll ? tr("Size: {0} × {1} tiles").replace("{0}", coll.width).replace("{1}", coll.height) : "",
-    tr("{0} objects, {1} different models").replace("{0}", doc.entities.length).replace("{1}", models.size),
-    tr("Game objects: {0} NPCs/monsters, {1} objects").replace("{0}", go.filter((g) => g.type === 1).length).replace("{1}", go.filter((g) => g.type !== 1).length),
-    tr("Hidden: {0} · locked: {1}").replace("{0}", hiddenIds.size).replace("{1}", lockedIds.size),
-    tr("Lights: {0}").replace("{0}", doc.entities.filter((e) => (e.components || []).some((c) => /LightDefinitionComponent$/.test(c.type))).length),
-    coll ? tr("Outside the map border: {0} object(s)").replace("{0}", [...entityObjects.values()].filter((o) => !o.userData.terrain &&
+    coll ? "Size: {0} × {1} tiles".replace("{0}", coll.width).replace("{1}", coll.height) : "",
+    "{0} objects, {1} different models".replace("{0}", doc.entities.length).replace("{1}", models.size),
+    "Game objects: {0} NPCs/monsters, {1} objects".replace("{0}", go.filter((g) => g.type === 1).length).replace("{1}", go.filter((g) => g.type !== 1).length),
+    "Hidden: {0} · locked: {1}".replace("{0}", hiddenIds.size).replace("{1}", lockedIds.size),
+    "Lights: {0}".replace("{0}", doc.entities.filter((e) => (e.components || []).some((c) => /LightDefinitionComponent$/.test(c.type))).length),
+    coll ? "Outside the map border: {0} object(s)".replace("{0}", [...entityObjects.values()].filter((o) => !o.userData.terrain &&
       (o.position.x < -5 || o.position.z < -5 || o.position.x > coll.width * 10 + 5 || o.position.z > coll.height * 10 + 5)).length) : "",
-    "", tr("By kind"),
-    ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${String(n).padStart(5)}  ${tr(k)}`),
-    "", tr("Most used models"),
+    "", "By kind",
+    ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${String(n).padStart(5)}  ${k}`),
+    "", "Most used models",
     ...[...models].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([m, n]) => `  ${String(n).padStart(5)}  ${m}`),
   ].filter((l, i) => l !== "" || i > 4);
   $("#view-pop").classList.add("hidden");
-  modalShow(tr("Map statistics"), lines.join("\n"));
+  modalShow("Map statistics", lines.join("\n"));
 }
 
 // ---------- notes per map (kept in the browser, per project) ----------
@@ -160,7 +160,7 @@ function countFrame() {
 
 // ---------- options window: a search field ----------
 function filterOptions(q) {
-  for (const l of document.querySelectorAll("#opt-body label")) l.classList.toggle("hidden", !!q && !matches(`${l.textContent} ${l.dataset.en || ""}`, q));
+  for (const l of document.querySelectorAll("#opt-body label")) l.classList.toggle("hidden", !!q && !matches(`${l.textContent}`, q));
 }
 
 $("#btn-stats").addEventListener("click", mapStats);

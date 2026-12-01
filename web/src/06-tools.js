@@ -27,7 +27,7 @@ function rtModeChanged() {
 $("#rt-mode").addEventListener("change", rtModeChanged);
 rtModeChanged();
 $("#rt-go").addEventListener("click", async () => {
-  if (!previewPath) return setStatus(tr("Choose a model in the list first"));
+  if (!previewPath) return setStatus("Choose a model in the list first");
   const mode = $("#rt-mode").value;
   const body = { model: previewPath, tag: $("#rt-tag").value.trim().toLowerCase(), mode };
   if (mode === "tint") {
@@ -36,16 +36,16 @@ $("#rt-go").addEventListener("click", async () => {
     body.strength = +$("#rt-strength").value;
   } else {
     const f = await readFile($("#rt-file"));
-    if (!f) return setStatus(tr("Choose a picture first"));
+    if (!f) return setStatus("Choose a picture first");
     body.image = f.data;
     body.repeat = +$("#rt-repeat").value || 2;
   }
-  setStatus(tr("Recolouring …"));
+  setStatus("Recolouring …");
   $("#rt-go").disabled = true;
   try {
     const r = await postJSON("retexture", {}, body);
-    if (!r.ok) return setStatus(tr("Recolouring failed: {0}").replace("{0}", r.data.error));
-    setStatus(tr("New model {0} ({1} texture(s))").replace("{0}", r.data.model.replace("data/hd/", "")).replace("{1}", r.data.textures));
+    if (!r.ok) return setStatus("Recolouring failed: {0}".replace("{0}", r.data.error));
+    setStatus("New model {0} ({1} texture(s))".replace("{0}", r.data.model.replace("data/hd/", "")).replace("{1}", r.data.textures));
     await showOwnModel(r.data.model);
   } finally { $("#rt-go").disabled = false; }
 });
@@ -55,16 +55,16 @@ $("#im-file").addEventListener("change", () => {
 });
 $("#im-go").addEventListener("click", async () => {
   const mesh = await readFile($("#im-file"));
-  if (!mesh) return setStatus(tr("Choose a mesh file first"));
+  if (!mesh) return setStatus("Choose a mesh file first");
   const tex = await readFile($("#im-tex"));
   const body = { name: $("#im-name").value.trim().toLowerCase(), filename: mesh.name, mesh: mesh.data,
                  texture: tex ? tex.data : null, height: +$("#im-height").value || 8 };
-  setStatus(tr("Importing …"));
+  setStatus("Importing …");
   $("#im-go").disabled = true;
   try {
     const r = await postJSON("import", {}, body);
-    if (!r.ok) return setStatus(tr("Import failed: {0}").replace("{0}", r.data.error));
-    setStatus(tr("Imported {0}: {1} vertices, {2} triangles").replace("{0}", r.data.model.replace("data/hd/", ""))
+    if (!r.ok) return setStatus("Import failed: {0}".replace("{0}", r.data.error));
+    setStatus("Imported {0}: {1} vertices, {2} triangles".replace("{0}", r.data.model.replace("data/hd/", ""))
       .replace("{1}", r.data.vertices).replace("{2}", r.data.triangles));
     await showOwnModel(r.data.model);
   } finally { $("#im-go").disabled = false; }
@@ -75,7 +75,7 @@ function hideSelection() {
   if (!selection.length) return;
   for (const o of selection) { o.visible = false; hiddenIds.add(o.userData.entity.id); }
   select([]);
-  setStatus(tr("{0} object(s) hidden · Shift+H shows them again").replace("{0}", hiddenIds.size));
+  setStatus("{0} object(s) hidden · Shift+H shows them again".replace("{0}", hiddenIds.size));
   scheduleObjectList();
 }
 function showHidden() {
@@ -83,7 +83,7 @@ function showHidden() {
   const n = hiddenIds.size;
   hiddenIds.clear();
   updateSelInfo();
-  setStatus(tr("{0} object(s) shown again").replace("{0}", n));
+  setStatus("{0} object(s) shown again".replace("{0}", n));
   scheduleObjectList();
 }
 
@@ -95,8 +95,8 @@ function scatterSettings() {
            smin: Math.max(0.05, Math.min(smin, smax)), smax: Math.max(0.05, smin, smax), rotate: $("#sc-rot").checked, ground: $("#sc-ground").checked };
 }
 async function scatter(center, inStroke = false) {
-  if (!doc) return setStatus(tr("Open a map first."));
-  if (!previewPath) return setStatus(tr("Choose a model in the list first"));
+  if (!doc) return setStatus("Open a map first.");
+  if (!previewPath) return setStatus("Choose a model in the list first");
   const o = scatterSettings();
   const c = center || orbit.target;
   if (!inStroke) beginEdit();
@@ -118,7 +118,7 @@ async function scatter(center, inStroke = false) {
   if (inStroke) return objs;
   select(objs);
   markDirty();
-  setStatus(tr("{0} copies of {1} scattered").replace("{0}", o.count).replace("{1}", base));
+  setStatus("{0} copies of {1} scattered".replace("{0}", o.count).replace("{1}", base));
 }
 for (const id of ["sc-count", "sc-radius", "sc-smin", "sc-smax", "sc-rot", "sc-ground"]) {
   const el = $("#" + id), key = "scatter-" + id, saved = localStorage.getItem(key);
@@ -129,7 +129,7 @@ $("#sc-go").addEventListener("click", () => scatter(null));
 
 // ---------- keyboard help ----------
 const HELP_TEXT = "Mouse\n  Left click: select · Shift+click: add/remove · drag: box selection\n  Right mouse: turn the view · middle mouse: pan · wheel: zoom\n\nObjects\n  W / E / R: move / rotate / scale        Del: delete\n  Ctrl+C / Ctrl+V: copy / paste at the mouse cursor (also into other maps)\n  Ctrl+D: duplicate                        G: drop to the ground\n  Ctrl+A: select all\n  Arrow keys: move one snap step (Shift ×10), Page Up/Down: height\n  H: hide the selection                    Shift+H: show all hidden objects\n  F: focus the selection                   Esc: deselect\n\nPlacing\n  P: place the preview model at the mouse cursor\n  Shift+P: scatter the preview model around the mouse cursor (settings in the Models tab)\n  O: add a game object at the mouse cursor\n\nView and files\n  T: top view                              Ctrl+S: save\n  Ctrl+1..4: store the view, 1..4: go back to it\n  Ctrl+Z / Ctrl+Y: undo / redo             ? or F1: this help\n\nCollision\n  Q: objects tool    B: block (Shift+B: block + teleport)    X: clear    [ / ]: brush size\n\nGizmo\n  L: axes of the world or of the selected object\n  (every map opens again with the view you left it with)\n\nTools\n  M: ruler (click two points)    Mirror, circle and row copies: buttons under Selection\n  N: minimap    Ctrl+G: save the selection as a group (Objects tab)\n  C: compare with the game's original map\n  Game objects: NPCs can get a walking path (Draw a walking path), \"Add a group\" places several at once\n\nMaps and ground\n  Models tab: \"Decorate like the map\" fills an area with the map's own plants and rocks; \"Draw a path\" lays ground stamps along clicked points (Enter)\n  Maps tab: ⤓ saves the project as one file, ⤒ loads one as a new project\n  Double-click in the view: fly to the object there    Middle-click on a map tab: close it\n  Ctrl+K: search everything (maps, models, objects, NPCs, kits, options)    View menu: lights, camera flight, changes against the original\n\nMore keys\n  Home: the whole map    , / .: turn the selection by the rotation snap    Ctrl+I: invert the selection\n  Ctrl+Shift+D: duplicate at the mouse cursor    Ctrl+Shift+V: paste at the original places\n  Ctrl+K: also commands (e.g. \"minimap\") and places (\"120 45\" or \"tile 12 4\")\n  Click on the status line: earlier messages    Right click on a map tab: close the other tabs\n  Ctrl+L: lock the selection (stays visible, cannot be picked)    Ctrl+Shift+L: unlock all\n  Shift+, / Shift+.: turn the whole selection around its middle    + / -: bigger or smaller handles\n  View menu: statistics of the map    Map section: notes for the map\n  Selected NPC or object: arrow keys move it (Shift ×5), Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate\n  Ctrl+E: export    Ctrl+,: options    Ctrl while dragging a handle: snapping the other way round\n  Click on the mouse position (status bar): copy it    ☆ in the maps list: favourite maps on top\n  Space: move, rotate, scale in turn    I: only the selection is shown (again: all)    J: next object with the same model\n  Shift+T: top view above the selection    Number pad 4/6: turn the view 45°, 8/2: tilt, 5: top view\n  Ctrl+box: remove from the selection    Shift+click on Random rotation: in rotation snap steps    Shift+click on Screenshot: into the clipboard\n  U: the previous selection    Ctrl+F: the search field of the open tab    Ctrl+click on a model: favourite\n  Number pad 0: whole map, 1/3: from the front/side, + -: zoom    Wheel over a snap field: useful steps\n  Ctrl+D after moving a copy: the next copy goes the same way    View menu: fog, turntable, stored views";
-function showHelp() { modalShow(tr("Keyboard and mouse"), tr(HELP_TEXT)); }
+function showHelp() { modalShow("Keyboard and mouse", HELP_TEXT); }
 $("#btn-help").addEventListener("click", showHelp);
 $("#btn-help2").addEventListener("click", showHelp);
 $("#brush").classList.add("hidden");
@@ -142,12 +142,12 @@ function updateFavButton() {
   $("#fav-btn").classList.toggle("active", !!on);
 }
 $("#fav-btn").addEventListener("click", () => {
-  if (!previewPath) return setStatus(tr("Choose a model in the list first"));
+  if (!previewPath) return setStatus("Choose a model in the list first");
   const list = favModels();
   const on = list.includes(previewPath);
   localStorage.setItem("favModels", JSON.stringify(on ? list.filter((m) => m !== previewPath) : [previewPath, ...list]));
   updateFavButton();
-  setStatus(on ? tr("Removed from the favourites") : tr("Added to the favourites"));
+  setStatus(on ? "Removed from the favourites" : "Added to the favourites");
   if ($("#model-cat").value === "__fav") searchModels();
 });
 
@@ -158,16 +158,16 @@ function storeView(n) {
   const views = stored(viewKey(), {});
   views[n] = { p: camera.position.toArray(), t: orbit.target.toArray() };
   localStorage.setItem(viewKey(), JSON.stringify(views));
-  setStatus(tr("View {0} stored (key {0} goes back to it)").replace(/\{0\}/g, n));
+  setStatus("View {0} stored (key {0} goes back to it)".replace(/\{0\}/g, n));
 }
 function recallView(n) {
   if (!presetPath) return;
   const v = stored(viewKey(), {})[n];
-  if (!v) return setStatus(tr("No view {0} yet: Ctrl+{0} stores the current view").replace(/\{0\}/g, n));
+  if (!v) return setStatus("No view {0} yet: Ctrl+{0} stores the current view".replace(/\{0\}/g, n));
   camera.position.fromArray(v.p);
   orbit.target.fromArray(v.t);
   orbit.update();
-  setStatus(tr("View {0}").replace("{0}", n));
+  setStatus("View {0}".replace("{0}", n));
 }
 
 // ---------- maps saved in the project ----------
@@ -183,15 +183,15 @@ function alignTo(axis) {
   const p = primary();
   if (!p || selection.length < 2) return;
   const v = p.position[axis];
-  return transformSelection((o) => { o.position[axis] = v; }, tr("Aligned to {0}").replace("{0}", p.userData.entity.name));
+  return transformSelection((o) => { o.position[axis] = v; }, "Aligned to {0}".replace("{0}", p.userData.entity.name));
 }
 function distribute(axis) {
-  if (selection.length < 3) return setStatus(tr("Select at least three objects"));
+  if (selection.length < 3) return setStatus("Select at least three objects");
   const sorted = [...selection].sort((a, b) => a.position[axis] - b.position[axis]);
   const lo = sorted[0].position[axis], hi = sorted[sorted.length - 1].position[axis];
   const step = (hi - lo) / (sorted.length - 1);
   const at = new Map(sorted.map((o, i) => [o, lo + i * step]));
-  return transformSelection((o) => { o.position[axis] = at.get(o); }, tr("Spaced evenly"));
+  return transformSelection((o) => { o.position[axis] = at.get(o); }, "Spaced evenly");
 }
 async function makeRow() {
   const p = primary();
@@ -199,7 +199,7 @@ async function makeRow() {
   const answer = prompt("Copies in a row: count, step x, step z (units, 10 = 1 tile)", localStorage.getItem("rowArgs") || "5, 10, 0");
   if (!answer) return;
   const [count, dx, dz] = answer.split(/[,; ]+/).map(Number);
-  if (!(count >= 1 && count <= 100) || !Number.isFinite(dx) || !Number.isFinite(dz)) return setStatus(tr("Count 1-100 and two numbers, e.g. 5, 10, 0"));
+  if (!(count >= 1 && count <= 100) || !Number.isFinite(dx) || !Number.isFinite(dz)) return setStatus("Count 1-100 and two numbers, e.g. 5, 10, 0");
   localStorage.setItem("rowArgs", answer);
   beginEdit();
   const src = p.userData.entity;
@@ -215,14 +215,14 @@ async function makeRow() {
   }
   select(made);
   markDirty();
-  setStatus(tr("{0} copies in a row").replace("{0}", count));
+  setStatus("{0} copies in a row".replace("{0}", count));
 }
 
 // ---------- replace models, select by model, select all ----------
 async function replaceWithPreview() {
-  if (!previewPath) return setStatus(tr("Choose a model in the list first"));
+  if (!previewPath) return setStatus("Choose a model in the list first");
   const targets = selection.filter((o) => comp(o.userData.entity, "ModelDefinitionComponent"));
-  if (!targets.length) return setStatus(tr("The selection has no models"));
+  if (!targets.length) return setStatus("The selection has no models");
   beginEdit();
   addDependency(previewPath);
   rememberModel(previewPath);
@@ -238,24 +238,24 @@ async function replaceWithPreview() {
   }
   select(next);
   markDirty();
-  setStatus(tr("{0} model(s) replaced by {1}").replace("{0}", targets.length).replace("{1}", previewPath.split("/").pop()));
+  setStatus("{0} model(s) replaced by {1}".replace("{0}", targets.length).replace("{1}", previewPath.split("/").pop()));
 }
 function selectSameModel() {
   const md = primary() && comp(primary().userData.entity, "ModelDefinitionComponent");
-  if (!md) return setStatus(tr("The selection has no models"));
+  if (!md) return setStatus("The selection has no models");
   // every model of the selection, not only the last picked one
   const files = new Set(selection.map((o) => comp(o.userData.entity, "ModelDefinitionComponent")?.filename).filter(Boolean));
   const same = [...entityObjects.values()].filter((o) => o.visible && !o.userData.terrain && pickable(o) &&
     files.has(comp(o.userData.entity, "ModelDefinitionComponent")?.filename));
   select([...same.filter((o) => o !== primary()), primary()]);
-  setStatus(tr("{0} object(s) with the model {1}").replace("{0}", same.length).replace("{1}", files.size > 1 ? tr("{0} models").replace("{0}", files.size) : md.filename.split("/").pop()));
+  setStatus("{0} object(s) with the model {1}".replace("{0}", same.length).replace("{1}", files.size > 1 ? "{0} models".replace("{0}", files.size) : md.filename.split("/").pop()));
 }
 function selectAll() {
   if (!doc) return;
   const all = [...entityObjects.values()].filter((o) => o.visible && !o.userData.terrain && pickable(o) &&
     (showHelpers || !(o.children[0] && o.children[0].userData.helper)));
   select(all);
-  setStatus(tr("{0} object(s) selected").replace("{0}", all.length));
+  setStatus("{0} object(s) selected".replace("{0}", all.length));
 }
 
 // ---------- screenshot of the view (PNG download, without the gizmo and selection boxes) ----------
@@ -276,7 +276,7 @@ function screenshot(e) {
   document.body.append(a);
   a.click();
   a.remove();
-  setStatus(tr("Screenshot saved: {0} (downloads folder)").replace("{0}", name));
+  setStatus("Screenshot saved: {0} (downloads folder)".replace("{0}", name));
 }
 $("#btn-shot").addEventListener("click", screenshot);
 $("#follow-ground").checked = localStorage.getItem("followGround") === "1";
@@ -308,8 +308,7 @@ renderer.domElement.addEventListener("pointermove", (e) => {
   const now = performance.now();
   if (now - hoverTimer < 120) return;
   hoverTimer = now;
-  const r = renderer.domElement.getBoundingClientRect();
-  raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  aimAt(e);
   let name = "", over = null;
   // game objects first, as a click picks them first too
   const gob = gameObjectUnderMouse();
@@ -323,7 +322,7 @@ renderer.domElement.addEventListener("pointermove", (e) => {
     else over = o;
     break;
   }
-  if (gob) name = `${gob.name} (${tr(gob.type === 1 ? "NPC / monster" : "Object")})`;
+  if (gob) name = `${gob.name} (${(gob.type === 1 ? "NPC / monster" : "Object")})`;
   $("#hover-info").textContent = name;
   showHoverBox(over || (gob && hoverGameGroup !== gameSel ? hoverGameGroup : null));
 });
@@ -340,7 +339,7 @@ function mirror(axis) {
     const q = o.quaternion;
     if (axis === "x") o.quaternion.set(q.x, -q.y, -q.z, q.w);
     else o.quaternion.set(-q.x, -q.y, q.z, q.w);
-  }, tr("Mirrored along {0}").replace("{0}", axis));
+  }, "Mirrored along {0}".replace("{0}", axis));
 }
 
 // ---------- copies in a circle or an arc around the object ----------
@@ -351,7 +350,7 @@ async function makeCircle() {
     localStorage.getItem("circleArgs") || "8, 15, 360, 1");
   if (!answer) return;
   const [count, radius, arc = 360, face = 1] = answer.split(/[,; ]+/).map(Number);
-  if (!(count >= 2 && count <= 100) || !(radius > 0) || !(arc > 0 && arc <= 360)) return setStatus(tr("Count 2-100, radius and arc, e.g. 8, 15, 360, 1"));
+  if (!(count >= 2 && count <= 100) || !(radius > 0) || !(arc > 0 && arc <= 360)) return setStatus("Count 2-100, radius and arc, e.g. 8, 15, 360, 1");
   localStorage.setItem("circleArgs", answer);
   beginEdit();
   const src = p.userData.entity, centre = p.position.clone();
@@ -379,7 +378,7 @@ async function makeCircle() {
   }
   select(made);
   markDirty();
-  setStatus(tr("{0} copies in a circle").replace("{0}", count));
+  setStatus("{0} copies in a circle".replace("{0}", count));
 }
 
 // ---------- ruler: M, then click two points ----------
@@ -393,7 +392,7 @@ function toggleRuler() {
   measuring = measuring ? null : [];
   clearRuler();
   $("#btn-ruler").classList.toggle("active", !!measuring);
-  setStatus(measuring ? tr("Ruler: click two points (M or Esc ends it)") : tr("Ruler off"));
+  setStatus(measuring ? "Ruler: click two points (M or Esc ends it)" : "Ruler off");
 }
 renderer.domElement.addEventListener("pointerdown", (e) => { if (measuring && e.button === 0) e.stopImmediatePropagation(); }, true);
 renderer.domElement.addEventListener("pointerup", (e) => {
@@ -413,12 +412,12 @@ renderer.domElement.addEventListener("pointerup", (e) => {
     line.renderOrder = 21;
     rulerGroup.add(line);
     const d = a.distanceTo(b), flat = Math.hypot(a.x - b.x, a.z - b.z);
-    const label = textSprite(`${d.toFixed(1)} (${(flat / 10).toFixed(1)} ${tr("tiles")})`, "#ffd400");
+    const label = textSprite(`${d.toFixed(1)} (${(flat / 10).toFixed(1)} tiles)`, "#ffd400");
     label.position.copy(a).add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, 3, 0));
     rulerGroup.add(label);
     const bearing = (THREE.MathUtils.radToDeg(Math.atan2(b.x - a.x, -(b.z - a.z))) + 360) % 360;
-    setTimeout(() => setStatus(statusEl.textContent + " · " + tr("direction {0}°").replace("{0}", bearing.toFixed(0))), 0);
-    setStatus(tr("Distance {0} units = {1} tiles (height difference {2})").replace("{0}", d.toFixed(2))
+    setTimeout(() => setStatus(statusEl.textContent + " · " + "direction {0}°".replace("{0}", bearing.toFixed(0))), 0);
+    setStatus("Distance {0} units = {1} tiles (height difference {2})".replace("{0}", d.toFixed(2))
       .replace("{1}", (flat / 10).toFixed(2)).replace("{2}", Math.abs(a.y - b.y).toFixed(2)));
   }
 }, true);
@@ -429,7 +428,7 @@ function setCollisionOnly(on) {
   for (const [id, o] of entityObjects) if (!o.userData.terrain) o.visible = !on && !hiddenIds.has(id);
   if (on) { $("#show-coll").checked = true; if (collMesh) collMesh.visible = true; if (!savedView) toggleTopView(); }
   $("#coll-only").checked = on;
-  setStatus(on ? tr("Collision only: models hidden") : tr("Models shown again"));
+  setStatus(on ? "Collision only: models hidden" : "Models shown again");
 }
 $("#coll-only").addEventListener("change", (e) => setCollisionOnly(e.target.checked));
 
@@ -439,15 +438,15 @@ function undoMenu() {
   if (!menu.classList.contains("hidden")) return menu.classList.add("hidden");
   menu.textContent = "";
   const steps = undoStack.slice().reverse();
-  if (!steps.length) { menu.textContent = tr("Nothing to undo"); }
+  if (!steps.length) { menu.textContent = "Nothing to undo"; }
   steps.slice(0, 30).forEach((entry, k) => {
     const b = document.createElement("button");
-    b.textContent = `${k + 1}. ${entry.label || tr("Edit")}`;
+    b.textContent = `${k + 1}. ${entry.label || "Edit"}`;
     b.title = entry.time ? new Date(entry.time).toLocaleTimeString(locale()) : "";
     b.addEventListener("click", async () => {
       menu.classList.add("hidden");
       for (let i = 0; i <= k; i++) await undo();
-      setStatus(tr("{0} step(s) undone").replace("{0}", k + 1));
+      setStatus("{0} step(s) undone".replace("{0}", k + 1));
     });
     menu.append(b);
   });
@@ -532,19 +531,19 @@ function renderGroups() {
   const sel = $("#group-select");
   const groups = loadGroups();
   sel.textContent = "";
-  sel.append(new Option(tr("Groups ({0})").replace("{0}", Object.keys(groups).length), ""));
+  sel.append(new Option("Groups ({0})".replace("{0}", Object.keys(groups).length), ""));
   for (const [name, ids] of Object.entries(groups)) sel.append(new Option(`${name} (${ids.length})`, name));
   $("#group-del").disabled = true;
 }
 function saveGroup() {
-  if (!presetPath || !selection.length) return setStatus(tr("Select the objects of the group first"));
+  if (!presetPath || !selection.length) return setStatus("Select the objects of the group first");
   const name = prompt("Name of the group:", "");
   if (!name) return;
   const groups = loadGroups();
   groups[name.slice(0, 40)] = selection.map((o) => o.userData.entity.id);
   localStorage.setItem(groupKey(), JSON.stringify(groups));
   renderGroups();
-  setStatus(tr("Group {0} saved ({1} objects)").replace("{0}", name).replace("{1}", selection.length));
+  setStatus("Group {0} saved ({1} objects)".replace("{0}", name).replace("{1}", selection.length));
 }
 $("#group-select").addEventListener("change", (e) => {
   const ids = loadGroups()[e.target.value];
@@ -552,12 +551,12 @@ $("#group-select").addEventListener("change", (e) => {
   if (!ids) return;
   const objs = ids.map((id) => entityObjects.get(id)).filter(Boolean);
   select(objs);
-  setStatus(tr("Group {0}: {1} object(s)").replace("{0}", e.target.value).replace("{1}", objs.length));
+  setStatus("Group {0}: {1} object(s)".replace("{0}", e.target.value).replace("{1}", objs.length));
 });
 $("#group-save").addEventListener("click", saveGroup);
 $("#group-del").addEventListener("click", () => {
   const name = $("#group-select").value;
-  if (!name || !confirm(tr("Delete the group {0}? The objects stay.").replace("{0}", name))) return;
+  if (!name || !confirm("Delete the group {0}? The objects stay.".replace("{0}", name))) return;
   const groups = loadGroups();
   delete groups[name];
   localStorage.setItem(groupKey(), JSON.stringify(groups));
@@ -569,13 +568,13 @@ let brushOn = false, brushStroke = null;
 function toggleScatterBrush() {
   brushOn = !brushOn;
   $("#sc-brush").classList.toggle("active", brushOn);
-  setStatus(brushOn ? tr("Scatter brush: paint with the left mouse button (Esc ends it)") : tr("Scatter brush off"));
+  setStatus(brushOn ? "Scatter brush: paint with the left mouse button (Esc ends it)" : "Scatter brush off");
 }
 $("#sc-brush").addEventListener("click", toggleScatterBrush);
 renderer.domElement.addEventListener("pointerdown", async (e) => {
   if (!brushOn || e.button !== 0 || tool !== "objects") return;
   e.stopImmediatePropagation();
-  if (!doc || !previewPath || !cursorGround) return setStatus(tr("Choose a model in the list first"));
+  if (!doc || !previewPath || !cursorGround) return setStatus("Choose a model in the list first");
   beginEdit();
   brushStroke = { last: null, made: [] };
   orbit.enabled = false;
@@ -600,5 +599,5 @@ window.addEventListener("pointerup", async () => {
   if (!s.last && cursorGround) s.made.push(...(await scatter(cursorGround.clone(), true)));  // a click without moving
   if (!s.made.length) { undoStack.pop(); return; }
   markDirty();
-  setStatus(tr("Scatter brush: {0} objects placed").replace("{0}", s.made.length));
+  setStatus("Scatter brush: {0} objects placed".replace("{0}", s.made.length));
 });
