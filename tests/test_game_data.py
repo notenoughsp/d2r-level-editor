@@ -75,6 +75,23 @@ class GameData(unittest.TestCase):
         self.assertTrue((s.PROJECT / ds1).exists())  # its only DS1 is never dropped
         self.assertEqual((s.PROJECT / ds1).read_bytes(), before)  # reset goes back to the map as it was made
 
+    def test_cache_converts_a_file_once_for_parallel_requests(self):
+        import threading  # noqa: PLC0415
+        import time  # noqa: PLC0415
+        calls, answers = [], []
+
+        def make():
+            calls.append(1)
+            time.sleep(0.2)  # a slow conversion: the other requests arrive meanwhile
+            return b"converted"
+        threads = [threading.Thread(target=lambda: answers.append(self.server.cached("test", "parallel", make, "bin"))) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(answers, [b"converted"] * 8)
+
     def test_character_glb_has_skin_and_animations(self):
         data = self.server.character_glb("charsi")
         n = struct.unpack_from("<I", data, 12)[0]

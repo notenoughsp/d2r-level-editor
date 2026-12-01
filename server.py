@@ -1082,14 +1082,30 @@ def write_atomic(p, data):
             time.sleep(0.05)
 
 
+_cache_locks = {}
+_cache_locks_guard = threading.Lock()
+
+
 def cached(kind, key, make, ext):
+    """A converted file (model, texture, picture) from the cache, made once: requests for the same
+    file at the same moment (shared textures) wait for the first one instead of converting it again
+    and racing to replace a file that others are reading."""
     h = hashlib.sha1(key.encode()).hexdigest()[:16]
     p = CACHE / kind / f"{h}.{ext}"
     if p.exists():
         return p.read_bytes()
-    data = make()
-    write_atomic(p, data)
-    return data
+    with _cache_locks_guard:
+        lock = _cache_locks.setdefault(str(p), threading.Lock())
+    with lock:
+        if p.exists():  # made by the request this one waited for
+            return p.read_bytes()
+        data = make()
+        try:
+            write_atomic(p, data)
+        except PermissionError:
+            if not p.exists():
+                raise
+        return data
 
 
 def sd_map(preset_path):
