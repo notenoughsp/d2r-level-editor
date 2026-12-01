@@ -243,7 +243,7 @@ function randomRotate(steps = false) {
   return transformSelection((o) => {
     const a = Math.random() * Math.PI * 2;
     o.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), steps ? Math.round(a / snap) * snap : a));
-  }, steps ? "Rotated at random in steps of {0}°".replace("{0}", $("#snap-r").value) : "Rotated at random");
+  }, steps ? `Rotated at random in steps of ${$("#snap-r").value}°` : "Rotated at random");
 }
 function nudge(dx, dy, dz) {
   return transformSelection((o) => { o.position.x += dx; o.position.y += dy; o.position.z += dz; });
@@ -327,7 +327,7 @@ window.addEventListener("pointerup", () => {
     if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) hits.push(o);
   }
   select(m.remove ? selection.filter((o) => !hits.includes(o)) : m.add ? [...new Set([...selection, ...hits])] : hits);
-  setStatus(m.remove ? "{0} object(s) taken out of the selection".replace("{0}", hits.length) : `${hits.length} object(s) in the box`);
+  setStatus(m.remove ? `${hits.length} object(s) taken out of the selection` : `${hits.length} object(s) in the box`);
   setTimeout(() => { marquee = null; }, 0); // let the click handler see that a rectangle was drawn
 });
 
@@ -352,7 +352,7 @@ renderer.domElement.addEventListener("pointermove", () => {
   if (!cursorGround) { $("#cursor-pos").textContent = ""; return; }
   const { x, z } = cursorGround;
   const p = primary();
-  const dist = p ? `  ·  ${"{0} from the selection".replace("{0}", Math.hypot(x - p.position.x, z - p.position.z).toFixed(1))}` : "";
+  const dist = p ? `  ·  ${Math.hypot(x - p.position.x, z - p.position.z).toFixed(1)} from the selection` : "";
   const y = root ? groundHeight(x, z) : 0;
   $("#cursor-pos").textContent = `x ${x.toFixed(1)}  z ${z.toFixed(1)}  height ${(y || 0).toFixed(1)}  ·  tile ${Math.floor(x / 10)},${Math.floor(z / 10)}  ·  subtile ${Math.floor(x / 2)},${Math.floor(z / 2)}` + dist;
 });

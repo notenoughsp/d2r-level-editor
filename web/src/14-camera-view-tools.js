@@ -70,7 +70,7 @@ function nextSameModel() {
   const next = same[(same.indexOf(p) + 1) % same.length];
   select([next]);
   flyTo(next.getWorldPosition(new THREE.Vector3()));
-  setStatus("{0} of {1} with this model".replace("{0}", same.indexOf(next) + 1).replace("{1}", same.length));
+  setStatus(`${same.indexOf(next) + 1} of ${same.length} with this model`);
 }
 
 // ---------- Shift+T: top view right above the selection ----------
@@ -118,7 +118,7 @@ function wireLightPresets(lc) {
     markDirty();
     lightTick = 0;
     tintLightMarkers();
-    setStatus("Light colour: {0}".replace("{0}", name));
+    setStatus(`Light colour: ${name}`);
   }));
 }
 
@@ -142,7 +142,7 @@ $("#preset-list").addEventListener("contextmenu", async (e) => {
   const li = e.target.closest("li[title]");
   if (!li || !li.title.startsWith("data/")) return;
   e.preventDefault();
-  try { await navigator.clipboard.writeText(li.title); setStatus("Copied: {0}".replace("{0}", li.title)); } catch { setStatus("The clipboard could not be used"); }
+  try { await navigator.clipboard.writeText(li.title); setStatus(`Copied: ${li.title}`); } catch { setStatus("The clipboard could not be used"); }
 });
 
 // ---------- the last added game object kind is remembered ----------

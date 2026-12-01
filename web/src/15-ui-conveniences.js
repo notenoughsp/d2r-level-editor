@@ -37,7 +37,7 @@ function renderViewButtons() {
     const b = document.createElement("button");
     b.textContent = n;
     b.disabled = !views[n];
-    b.title = views[n] ? "Go to view {0}".replace("{0}", n) : "Ctrl+{0} stores the current view as {0}".replace(/\{0\}/g, n);
+    b.title = views[n] ? `Go to view ${n}` : `Ctrl+${n} stores the current view as ${n}`;
     b.onclick = () => { recallView(n); $("#view-pop").classList.add("hidden"); };
     box.append(b);
   }
@@ -66,18 +66,18 @@ function previousSelection() {
   select(prev.filter((o) => o.parent === root));
   selRestoring = false;
   rememberSelection(selection);
-  setStatus("Earlier selection: {0} object(s)".replace("{0}", selection.length));
+  setStatus(`Earlier selection: ${selection.length} object(s)`);
 }
 function thinOut() {
   if (selection.length < 2) return;
   const keep = selection.filter(() => Math.random() < 0.5);
   select(keep.length ? keep : [selection[0]]);
-  setStatus("Every second object kept at random: {0} selected".replace("{0}", selection.length));
+  setStatus(`Every second object kept at random: ${selection.length} selected`);
 }
 function jitter() {
   const r = +$("#snap-t").value > 1 ? +$("#snap-t").value : 2;
   return transformSelection((o) => { o.position.x += (Math.random() * 2 - 1) * r; o.position.z += (Math.random() * 2 - 1) * r; },
-    "Positions shifted at random (up to {0} units)".replace("{0}", r));
+    `Positions shifted at random (up to ${r} units)`);
 }
 function sameRotation() {
   const p = primary();
@@ -219,7 +219,7 @@ async function checkVersionAfterReconnect() {
 $("#kit-update").addEventListener("click", () => {
   if (!kitSel) return setStatus("Choose a kit in the list first");
   if (!selection.length) return setStatus("Select the objects of the kit first");
-  if (confirm("Replace the kit {0} with the {1} selected object(s)?".replace("{0}", kitSel).replace("{1}", selection.length))) saveKit(kitSel);
+  if (confirm(`Replace the kit ${kitSel} with the ${selection.length} selected object(s)?`)) saveKit(kitSel);
 });
 
 // ---------- objects list: hide everything it shows ----------
@@ -235,7 +235,7 @@ $("#object-hide-all").addEventListener("click", () => {
   }
   if (selection.some((o) => !o.visible)) select(selection.filter((o) => o.visible));
   renderObjectList();
-  setStatus("{0} object(s) hidden · Shift+H shows them again".replace("{0}", hiddenIds.size));
+  setStatus(`${hiddenIds.size} object(s) hidden · Shift+H shows them again`);
 });
 
 // ---------- Ctrl+F: the search field of the open tab on the left ----------

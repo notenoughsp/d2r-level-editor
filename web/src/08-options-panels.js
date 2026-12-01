@@ -188,7 +188,7 @@ function renderKeyOptions(box) {
       if (ev.key === "Escape" || ev.key === "Tab") return;
       if (!/^[a-z0-9]$/.test(k)) return setStatus("Only letters and digits");
       const taken = KEY_ACTIONS.find(([b]) => b !== key && (keyMap[b] || b) === k) || FIXED_KEYS.find(([b]) => b === k);
-      if (taken) return setStatus("{0} is used by: {1}".replace("{0}", k.toUpperCase()).replace("{1}", taken[1]));
+      if (taken) return setStatus(`${k.toUpperCase()} is used by: ${taken[1]}`);
       if (k === key) delete keyMap[key]; else keyMap[key] = k;
       localStorage.setItem("keyMap", JSON.stringify(keyMap));
       inp.value = k.toUpperCase();
@@ -333,14 +333,14 @@ async function showUsage() {
     if (token !== usageToken || box.classList.contains("hidden")) return;
     if (r.error || !r.state || r.state === "error") { box.textContent = r.error || "The search failed"; return; }
     if (r.state !== "ready") {
-      box.textContent = "Looking through all maps once … {0}/{1}".replace("{0}", r.done).replace("{1}", r.total);
+      box.textContent = `Looking through all maps once … ${r.done}/${r.total}`;
       await new Promise((ok) => setTimeout(ok, 1000));
       continue;
     }
     box.textContent = "";
     const head = document.createElement("div");
     head.className = "hint";
-    head.textContent = "{0} used in {1} map(s):".replace("{0}", model.split("/").pop()).replace("{1}", r.maps.length);
+    head.textContent = `${model.split("/").pop()} used in ${r.maps.length} map(s):`;
     box.append(head);
     for (const m of r.maps.slice(0, 200)) {
       const a = document.createElement("div");
@@ -470,7 +470,7 @@ $("#mm-check").addEventListener("click", async () => {
   if (r.error) return ($("#mm-result").textContent = r.error);
   const kinds = { table: "data table: merged row by row", strings: "texts: merged by key", file: "file: only one can win" };
   $("#mm-result").textContent = r.conflicts.length
-    ? "{0} file(s) changed by both:".replace("{0}", r.conflicts.length) + "\n" + r.conflicts.map((c) => `  ${c.file}  (${kinds[c.kind]})`).join("\n")
+    ? `${r.conflicts.length} file(s) changed by both:` + "\n" + r.conflicts.map((c) => `  ${c.file}  (${kinds[c.kind]})`).join("\n")
     : "No file is changed by both mods: they work side by side when merged.";
   if (!$("#mm-out").value) $("#mm-out").value = `${$("#mm-a").value}_${$("#mm-b").value}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
 });
@@ -478,7 +478,7 @@ $("#mm-merge").addEventListener("click", async () => {
   const r = await postJSON("mods/merge", { a: $("#mm-a").value, b: $("#mm-b").value, out: $("#mm-out").value, bwins: $("#mm-bwins").checked ? 1 : 0 });
   if (!r.ok) return ($("#mm-result").textContent = r.data.error);
   const d = r.data;
-  let msg = d.written ? "Merged mod written: {0}".replace("{0}", d.written) : "Not merged: these files clash (tick \"second mod wins\" to take the second mod's version):";
+  let msg = d.written ? `Merged mod written: ${d.written}` : "Not merged: these files clash (tick \"second mod wins\" to take the second mod's version):";
   if (d.clashes.length) msg += "\n" + d.clashes.map((c) => "  ✗ " + c).join("\n");
   if (d.merged.length) msg += "\n" + "Merged row by row:" + "\n" + d.merged.map((c) => "  ✓ " + c).join("\n");
   if (d.warnings.length) msg += "\n" + "Check:" + "\n" + d.warnings.map((c) => "  ! " + c).join("\n");
@@ -495,12 +495,11 @@ async function newMap() {
   if (!name) return;
   const empty = confirm("Remove all models and game objects from the copy (keep only the ground)?");
   const r = await postJSON("newmap", {}, { template, name: name.toLowerCase(), empty });
-  if (!r.ok) return setStatus("No new map: {0}".replace("{0}", r.data.error));
+  if (!r.ok) return setStatus(`No new map: ${r.data.error}`);
   presets = await (await fetch(api("presets"))).json();
   await loadEdited();
   await openPreset(r.data.path);
-  setStatus("New map {0} ({1} × {2} tiles). Use it as an area in the act editor or with \"Take over a map\"."
-    .replace("{0}", r.data.path.replace("data/hd/env/preset/", "")).replace("{1}", r.data.size[0]).replace("{2}", r.data.size[1]));
+  setStatus(`New map ${r.data.path.replace("data/hd/env/preset/", "")} (${r.data.size[0]} × ${r.data.size[1]} tiles). Use it as an area in the act editor or with "Take over a map".`);
 }
 $("#preset-new").addEventListener("click", newMap);
 
@@ -537,8 +536,7 @@ async function addMapArea() {
     offset: free.offset, monsters: ["fallen1", "skeleton1"], mlvl: [45, 69, 85],
     design: { keep_map: true, keep_objects: true, objects: [] } });
   renderAct();
-  setStatus("Area {0} added at {1}, {2}. After the first build its map is in the project: edit it there, later builds keep it."
-    .replace("{0}", name).replace("{1}", free.offset[0]).replace("{2}", free.offset[1]));
+  setStatus(`Area ${name} added at ${free.offset[0]}, ${free.offset[1]}. After the first build its map is in the project: edit it there, later builds keep it.`);
 }
 
 // ---------- effects shown as simple particles (fire, smoke and fog, flies, water, magic) ----------
@@ -611,16 +609,16 @@ async function playHere() {
   if (dirty) return;  // saving failed (the status line says why): the game would get the old map
   setStatus("Exporting and starting the game …");
   const r = await postJSON("play", {}, { path: presetPath, x: at.x, z: at.z });
-  if (!r.ok) return setStatus("Not started: {0}".replace("{0}", r.data.error));
-  setStatus("The game starts with mod {0} and goes to {1}; after that it is yours.".replace("{0}", r.data.mod).replace("{1}", r.data.levelName));
+  if (!r.ok) return setStatus(`Not started: ${r.data.error}`);
+  setStatus(`The game starts with mod ${r.data.mod} and goes to ${r.data.levelName}; after that it is yours.`);
 }
 $("#btn-play").addEventListener("click", playHere);
 
 async function testAct() {
   if (!confirm("Test the act in the game: export first with \"Build and export\". The game starts on the second monitor, muted, visits every area and closes. Start?")) return;
   const r = await postJSON("world/test");
-  if (!r.ok) return ($("#acts-log").textContent = "Test not started: {0}".replace("{0}", r.data.error));
-  $("#acts-log").textContent = "Act test running: {0} areas …".replace("{0}", r.data.areas);
+  if (!r.ok) return ($("#acts-log").textContent = `Test not started: ${r.data.error}`);
+  $("#acts-log").textContent = `Act test running: ${r.data.areas} areas …`;
   const poll = async () => {
     let s;
     try { s = await (await fetch(api("play"))).json(); } catch { return setTimeout(poll, 4000); }  // busy: ask again
@@ -858,7 +856,7 @@ window.addEventListener("pointerup", async () => {
   if (!s.last && cursorGround) s.made.push(await placeStamp(cursorGround.clone()));
   if (!s.made.length) { undoStack.pop(); return; }
   markDirty();
-  setStatus("{0} ground stamp(s) placed".replace("{0}", s.made.length));
+  setStatus(`${s.made.length} ground stamp(s) placed`);
 });
 $("#st-brush").addEventListener("click", toggleStampBrush);
 $("#st-box").addEventListener("toggle", () => { if ($("#st-box").open) loadStampMasks(); });
@@ -896,11 +894,11 @@ $("#lt-q").addEventListener("input", () => { clearTimeout(lootSearch.t); lootSea
 $("#lt-save").addEventListener("click", async () => {
   const fields = Object.fromEntries([...document.querySelectorAll("[data-tc]")].map((i) => [i.dataset.tc, i.value]));
   const r = await postJSON("loot", {}, { name: lootName, fields });
-  setStatus(r.ok ? "Loot {0} saved; it goes into the mod with the export".replace("{0}", lootName) : "Not saved: {0}".replace("{0}", r.data.error));
+  setStatus(r.ok ? `Loot ${lootName} saved; it goes into the mod with the export` : `Not saved: ${r.data.error}`);
   if (r.ok) lootOpen(lootName);
 });
 $("#lt-reset").addEventListener("click", async () => {
-  if (!confirm("Put {0} back as in the game?".replace("{0}", lootName))) return;
+  if (!confirm(`Put ${lootName} back as in the game?`)) return;
   await postJSON("loot", {}, { name: lootName, reset: true });
   lootOpen(lootName);
 });

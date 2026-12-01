@@ -12,7 +12,7 @@ async function loadProjects() {
 async function switchProject(name) {
   if (dirty && !confirm("Discard unsaved changes?")) { $("#project-select").value = window.projectName; return; }
   const r = await postJSON("project", { name });
-  if (!r.ok) { $("#project-select").value = window.projectName; return setStatus("Project not switched: {0}".replace("{0}", r.data.error)); }
+  if (!r.ok) { $("#project-select").value = window.projectName; return setStatus(`Project not switched: ${r.data.error}`); }
   dirty = false;
   location.reload();
 }
@@ -48,8 +48,7 @@ async function toggleCompare() {
   $("#btn-compare").classList.add("active");
   const ours = doc.entities.length, theirs = (orig.entities || []).length;
   const banner = $("#banner");
-  banner.textContent = "Original of the game (read-only): {0} objects, your version: {1}. Press C or the button again to go back."
-    .replace("{0}", theirs).replace("{1}", ours);
+  banner.textContent = `Original of the game (read-only): ${theirs} objects, your version: ${ours}. Press C or the button again to go back.`;
   banner.classList.remove("hidden");
   setStatus("Original of the game");
 }
@@ -94,7 +93,7 @@ function pathLine(points, ob) {
 function startPath(i) {
   const ob = gameObjects.objects[i];
   pathDraw = { index: i, points: [], line: null };
-  setStatus("Path of {0}: click points on the ground · Backspace: remove the last · Enter: done · Esc: cancel".replace("{0}", ob.name));
+  setStatus(`Path of ${ob.name}: click points on the ground · Backspace: remove the last · Enter: done · Esc: cancel`);
 }
 function redrawPath() {
   if (pathDraw.line) { scene.remove(pathDraw.line); pathDraw.line.geometry.dispose(); }
@@ -108,7 +107,7 @@ function endPath(save) {
   if (!save) return setStatus("Path not changed");
   const objs = currentObjects();
   objs[p.index].path = p.points;
-  sendGameObjects(objs, beginEdit()).then((ok) => ok && setStatus("Path saved: {0} point(s)".replace("{0}", p.points.length)));
+  sendGameObjects(objs, beginEdit()).then((ok) => ok && setStatus(`Path saved: ${p.points.length} point(s)`));
 }
 renderer.domElement.addEventListener("pointerdown", (e) => { if (pathDraw && e.button === 0) e.stopImmediatePropagation(); }, true);
 renderer.domElement.addEventListener("pointerup", (e) => {
@@ -147,7 +146,7 @@ async function addMonsterGroup() {
     i++;
   }
   gameSel = null;
-  if (await sendGameObjects(objs, beginEdit())) setStatus("{0} game objects added".replace("{0}", objs.length - before));
+  if (await sendGameObjects(objs, beginEdit())) setStatus(`${objs.length - before} game objects added`);
 }
 $("#add-obj-group").addEventListener("click", addMonsterGroup);
 
@@ -231,10 +230,10 @@ async function saveKit(fixedName) {
   const gameObjs = (gameObjects?.objects || []).filter((ob) => box.containsPoint(new THREE.Vector3(ob.x * 2 + 1, box.min.y + 0.1, ob.y * 2 + 1)))
     .map((ob) => ({ type: ob.type, name: ob.name, dx: ob.x - Math.floor(anchor.x / 2), dy: ob.y - Math.floor(anchor.z / 2) }));
   const r = await postJSON("kit", { name: name.trim() }, { anchor: [anchor.x, anchor.y, anchor.z], items, gameObjects: gameObjs, from: presetPath });
-  if (!r.ok) return setStatus("Kit not saved: {0}".replace("{0}", r.data.error));
+  if (!r.ok) return setStatus(`Kit not saved: ${r.data.error}`);
   kitSel = name.trim();
   await loadKits();
-  setStatus("Kit {0} saved ({1} objects)".replace("{0}", name).replace("{1}", items.length + gameObjs.length));
+  setStatus(`Kit ${name} saved (${items.length + gameObjs.length} objects)`);
 }
 async function placeKit(name) {
   if (!doc) return setStatus("Open a map first.");
@@ -255,14 +254,14 @@ async function placeKit(name) {
     }
     if (added) await sendGameObjects(objs, undoStack[undoStack.length - 1] || beginEdit());
   }
-  setStatus("Kit {0} placed ({1} objects)".replace("{0}", name).replace("{1}", kit.items.length + added) +
-    (missing ? " · " + "{0} game object(s) do not exist in this act".replace("{0}", missing) : ""));
+  setStatus(`Kit ${name} placed (${kit.items.length + added} objects)` +
+    (missing ? " · " + `${missing} game object(s) do not exist in this act` : ""));
 }
 $("#kit-save").addEventListener("click", saveKit);
 $("#kit-rename").addEventListener("click", () => renameKit());
 $("#kit-place").addEventListener("click", () => kitSel ? placeKit(kitSel) : setStatus("Choose a kit in the list first"));
 $("#kit-del").addEventListener("click", async () => {
-  if (!kitSel || !confirm("Delete the kit {0}?".replace("{0}", kitSel))) return;
+  if (!kitSel || !confirm(`Delete the kit ${kitSel}?`)) return;
   await postJSON("kit/delete", { name: kitSel });
   kitSel = null;
   loadKits();
@@ -274,7 +273,7 @@ async function openActs() {
   const r = await (await fetch(api("world"))).json();
   $("#acts-dialog").classList.remove("hidden");
   if (!r.available) {
-    $("#acts-body").innerHTML = `<p>${escHtml("The act editor needs the d2r-world-mods tools (World Waypoints and the quest plugin) next to the editor: {0}".replace("{0}", r.path))}</p>`;
+    $("#acts-body").innerHTML = `<p>${escHtml(`The act editor needs the d2r-world-mods tools (World Waypoints and the quest plugin) next to the editor: ${r.path}`)}</p>`;
     $("#acts-save").disabled = $("#acts-build").disabled = $("#acts-export").disabled = true;
     return;
   }
@@ -327,7 +326,7 @@ function renderAct() {
     <h4>Quest chain</h4><table class="act-table"><tr><th>Stage</th><th>Step</th><th>Target</th><th>New quest</th><th>Quest Log text</th><th></th></tr>${stepRows}</table>
     <div class="prop-buttons"><button id="act-step-add">Add a step</button></div>
     <h4>Quest Log: text when a quest is done</h4><table class="act-table">${quests}</table>
-    <p class="hint">${"NPC texts by quest stage are set in the NPCs tab; maps of the areas in the act file ({0}).".replace("{0}", "act6/act6.json")}</p>`;
+    <p class="hint">NPC texts by quest stage are set in the NPCs tab; maps of the areas in the act file (act6/act6.json).</p>`;
   wireAct();
 }
 function questlogFromSteps() {
@@ -431,19 +430,19 @@ function cleanAct() {
 async function saveAct() {
   questlogFromSteps();
   const r = await postJSON("world/spec", {}, cleanAct());
-  $("#acts-log").textContent = r.ok ? "Saved: {0}".replace("{0}", r.data.saved) : "Not saved: {0}".replace("{0}", r.data.error);
+  $("#acts-log").textContent = r.ok ? `Saved: ${r.data.saved}` : `Not saved: ${r.data.error}`;
   return r.ok;
 }
 async function buildAct(exportToo) {
   if (!(await saveAct())) return;
   const name = exportToo ? (await (await fetch(api("modinfo"))).json()).name : null;
-  if (exportToo && !confirm("Build the act, export the mod {0} and install World Waypoints and the quests into it?".replace("{0}", name))) return;
+  if (exportToo && !confirm(`Build the act, export the mod ${name} and install World Waypoints and the quests into it?`)) return;
   $("#acts-log").textContent = "Building the act … (about a minute)";
   for (const b of ["#acts-build", "#acts-export"]) $(b).disabled = true;
   try {
     const r = await postJSON("world/build", {}, { export: name });
-    $("#acts-log").textContent = r.ok ? (r.data.export ? "Exported: {0} file(s) to {1}".replace("{0}", r.data.export.files).replace("{1}", r.data.export.mod) + "\n" : "") + r.data.log
-      : "Build failed: {0}".replace("{0}", r.data.error);
+    $("#acts-log").textContent = r.ok ? (r.data.export ? `Exported: ${r.data.export.files} file(s) to ${r.data.export.mod}` + "\n" : "") + r.data.log
+      : `Build failed: ${r.data.error}`;
     if (r.ok) { presets = await (await fetch(api("presets"))).json(); loadEdited(); }
   } finally { for (const b of ["#acts-build", "#acts-export"]) $(b).disabled = false; }
 }

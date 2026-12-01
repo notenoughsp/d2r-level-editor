@@ -44,8 +44,8 @@ $("#rt-go").addEventListener("click", async () => {
   $("#rt-go").disabled = true;
   try {
     const r = await postJSON("retexture", {}, body);
-    if (!r.ok) return setStatus("Recolouring failed: {0}".replace("{0}", r.data.error));
-    setStatus("New model {0} ({1} texture(s))".replace("{0}", r.data.model.replace("data/hd/", "")).replace("{1}", r.data.textures));
+    if (!r.ok) return setStatus(`Recolouring failed: ${r.data.error}`);
+    setStatus(`New model ${r.data.model.replace("data/hd/", "")} (${r.data.textures} texture(s))`);
     await showOwnModel(r.data.model);
   } finally { $("#rt-go").disabled = false; }
 });
@@ -63,9 +63,8 @@ $("#im-go").addEventListener("click", async () => {
   $("#im-go").disabled = true;
   try {
     const r = await postJSON("import", {}, body);
-    if (!r.ok) return setStatus("Import failed: {0}".replace("{0}", r.data.error));
-    setStatus("Imported {0}: {1} vertices, {2} triangles".replace("{0}", r.data.model.replace("data/hd/", ""))
-      .replace("{1}", r.data.vertices).replace("{2}", r.data.triangles));
+    if (!r.ok) return setStatus(`Import failed: ${r.data.error}`);
+    setStatus(`Imported ${r.data.model.replace("data/hd/", "")}: ${r.data.vertices} vertices, ${r.data.triangles} triangles`);
     await showOwnModel(r.data.model);
   } finally { $("#im-go").disabled = false; }
 });
@@ -75,7 +74,7 @@ function hideSelection() {
   if (!selection.length) return;
   for (const o of selection) { o.visible = false; hiddenIds.add(o.userData.entity.id); }
   select([]);
-  setStatus("{0} object(s) hidden · Shift+H shows them again".replace("{0}", hiddenIds.size));
+  setStatus(`${hiddenIds.size} object(s) hidden · Shift+H shows them again`);
   scheduleObjectList();
 }
 function showHidden() {
@@ -83,7 +82,7 @@ function showHidden() {
   const n = hiddenIds.size;
   hiddenIds.clear();
   updateSelInfo();
-  setStatus("{0} object(s) shown again".replace("{0}", n));
+  setStatus(`${n} object(s) shown again`);
   scheduleObjectList();
 }
 
@@ -118,7 +117,7 @@ async function scatter(center, inStroke = false) {
   if (inStroke) return objs;
   select(objs);
   markDirty();
-  setStatus("{0} copies of {1} scattered".replace("{0}", o.count).replace("{1}", base));
+  setStatus(`${o.count} copies of ${base} scattered`);
 }
 for (const id of ["sc-count", "sc-radius", "sc-smin", "sc-smax", "sc-rot", "sc-ground"]) {
   const el = $("#" + id), key = "scatter-" + id, saved = localStorage.getItem(key);
@@ -158,16 +157,16 @@ function storeView(n) {
   const views = stored(viewKey(), {});
   views[n] = { p: camera.position.toArray(), t: orbit.target.toArray() };
   localStorage.setItem(viewKey(), JSON.stringify(views));
-  setStatus("View {0} stored (key {0} goes back to it)".replace(/\{0\}/g, n));
+  setStatus(`View ${n} stored (key ${n} goes back to it)`);
 }
 function recallView(n) {
   if (!presetPath) return;
   const v = stored(viewKey(), {})[n];
-  if (!v) return setStatus("No view {0} yet: Ctrl+{0} stores the current view".replace(/\{0\}/g, n));
+  if (!v) return setStatus(`No view ${n} yet: Ctrl+${n} stores the current view`);
   camera.position.fromArray(v.p);
   orbit.target.fromArray(v.t);
   orbit.update();
-  setStatus("View {0}".replace("{0}", n));
+  setStatus(`View ${n}`);
 }
 
 // ---------- maps saved in the project ----------
@@ -183,7 +182,7 @@ function alignTo(axis) {
   const p = primary();
   if (!p || selection.length < 2) return;
   const v = p.position[axis];
-  return transformSelection((o) => { o.position[axis] = v; }, "Aligned to {0}".replace("{0}", p.userData.entity.name));
+  return transformSelection((o) => { o.position[axis] = v; }, `Aligned to ${p.userData.entity.name}`);
 }
 function distribute(axis) {
   if (selection.length < 3) return setStatus("Select at least three objects");
@@ -215,7 +214,7 @@ async function makeRow() {
   }
   select(made);
   markDirty();
-  setStatus("{0} copies in a row".replace("{0}", count));
+  setStatus(`${count} copies in a row`);
 }
 
 // ---------- replace models, select by model, select all ----------
@@ -238,7 +237,7 @@ async function replaceWithPreview() {
   }
   select(next);
   markDirty();
-  setStatus("{0} model(s) replaced by {1}".replace("{0}", targets.length).replace("{1}", previewPath.split("/").pop()));
+  setStatus(`${targets.length} model(s) replaced by ${previewPath.split("/").pop()}`);
 }
 function selectSameModel() {
   const md = primary() && comp(primary().userData.entity, "ModelDefinitionComponent");
@@ -248,14 +247,14 @@ function selectSameModel() {
   const same = [...entityObjects.values()].filter((o) => o.visible && !o.userData.terrain && pickable(o) &&
     files.has(comp(o.userData.entity, "ModelDefinitionComponent")?.filename));
   select([...same.filter((o) => o !== primary()), primary()]);
-  setStatus("{0} object(s) with the model {1}".replace("{0}", same.length).replace("{1}", files.size > 1 ? "{0} models".replace("{0}", files.size) : md.filename.split("/").pop()));
+  setStatus(`${same.length} object(s) with the model ${files.size > 1 ? `${files.size} models` : md.filename.split("/").pop()}`);
 }
 function selectAll() {
   if (!doc) return;
   const all = [...entityObjects.values()].filter((o) => o.visible && !o.userData.terrain && pickable(o) &&
     (showHelpers || !(o.children[0] && o.children[0].userData.helper)));
   select(all);
-  setStatus("{0} object(s) selected".replace("{0}", all.length));
+  setStatus(`${all.length} object(s) selected`);
 }
 
 // ---------- screenshot of the view (PNG download, without the gizmo and selection boxes) ----------
@@ -276,7 +275,7 @@ function screenshot(e) {
   document.body.append(a);
   a.click();
   a.remove();
-  setStatus("Screenshot saved: {0} (downloads folder)".replace("{0}", name));
+  setStatus(`Screenshot saved: ${name} (downloads folder)`);
 }
 $("#btn-shot").addEventListener("click", screenshot);
 $("#follow-ground").checked = localStorage.getItem("followGround") === "1";
@@ -339,7 +338,7 @@ function mirror(axis) {
     const q = o.quaternion;
     if (axis === "x") o.quaternion.set(q.x, -q.y, -q.z, q.w);
     else o.quaternion.set(-q.x, -q.y, q.z, q.w);
-  }, "Mirrored along {0}".replace("{0}", axis));
+  }, `Mirrored along ${axis}`);
 }
 
 // ---------- copies in a circle or an arc around the object ----------
@@ -378,7 +377,7 @@ async function makeCircle() {
   }
   select(made);
   markDirty();
-  setStatus("{0} copies in a circle".replace("{0}", count));
+  setStatus(`${count} copies in a circle`);
 }
 
 // ---------- ruler: M, then click two points ----------
@@ -416,9 +415,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
     label.position.copy(a).add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, 3, 0));
     rulerGroup.add(label);
     const bearing = (THREE.MathUtils.radToDeg(Math.atan2(b.x - a.x, -(b.z - a.z))) + 360) % 360;
-    setTimeout(() => setStatus(statusEl.textContent + " · " + "direction {0}°".replace("{0}", bearing.toFixed(0))), 0);
-    setStatus("Distance {0} units = {1} tiles (height difference {2})".replace("{0}", d.toFixed(2))
-      .replace("{1}", (flat / 10).toFixed(2)).replace("{2}", Math.abs(a.y - b.y).toFixed(2)));
+    setTimeout(() => setStatus(statusEl.textContent + " · " + `direction ${bearing.toFixed(0)}°`), 0);
+    setStatus(`Distance ${d.toFixed(2)} units = ${(flat / 10).toFixed(2)} tiles (height difference ${Math.abs(a.y - b.y).toFixed(2)})`);
   }
 }, true);
 $("#btn-ruler").addEventListener("click", toggleRuler);
@@ -446,7 +444,7 @@ function undoMenu() {
     b.addEventListener("click", async () => {
       menu.classList.add("hidden");
       for (let i = 0; i <= k; i++) await undo();
-      setStatus("{0} step(s) undone".replace("{0}", k + 1));
+      setStatus(`${k + 1} step(s) undone`);
     });
     menu.append(b);
   });
@@ -531,7 +529,7 @@ function renderGroups() {
   const sel = $("#group-select");
   const groups = loadGroups();
   sel.textContent = "";
-  sel.append(new Option("Groups ({0})".replace("{0}", Object.keys(groups).length), ""));
+  sel.append(new Option(`Groups (${Object.keys(groups).length})`, ""));
   for (const [name, ids] of Object.entries(groups)) sel.append(new Option(`${name} (${ids.length})`, name));
   $("#group-del").disabled = true;
 }
@@ -543,7 +541,7 @@ function saveGroup() {
   groups[name.slice(0, 40)] = selection.map((o) => o.userData.entity.id);
   localStorage.setItem(groupKey(), JSON.stringify(groups));
   renderGroups();
-  setStatus("Group {0} saved ({1} objects)".replace("{0}", name).replace("{1}", selection.length));
+  setStatus(`Group ${name} saved (${selection.length} objects)`);
 }
 $("#group-select").addEventListener("change", (e) => {
   const ids = loadGroups()[e.target.value];
@@ -551,12 +549,12 @@ $("#group-select").addEventListener("change", (e) => {
   if (!ids) return;
   const objs = ids.map((id) => entityObjects.get(id)).filter(Boolean);
   select(objs);
-  setStatus("Group {0}: {1} object(s)".replace("{0}", e.target.value).replace("{1}", objs.length));
+  setStatus(`Group ${e.target.value}: ${objs.length} object(s)`);
 });
 $("#group-save").addEventListener("click", saveGroup);
 $("#group-del").addEventListener("click", () => {
   const name = $("#group-select").value;
-  if (!name || !confirm("Delete the group {0}? The objects stay.".replace("{0}", name))) return;
+  if (!name || !confirm(`Delete the group ${name}? The objects stay.`)) return;
   const groups = loadGroups();
   delete groups[name];
   localStorage.setItem(groupKey(), JSON.stringify(groups));
@@ -599,5 +597,5 @@ window.addEventListener("pointerup", async () => {
   if (!s.last && cursorGround) s.made.push(...(await scatter(cursorGround.clone(), true)));  // a click without moving
   if (!s.made.length) { undoStack.pop(); return; }
   markDirty();
-  setStatus("Scatter brush: {0} objects placed".replace("{0}", s.made.length));
+  setStatus(`Scatter brush: ${s.made.length} objects placed`);
 });

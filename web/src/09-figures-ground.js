@@ -155,7 +155,7 @@ async function decorate(center) {
   }
   select(await Promise.all(made));
   markDirty();
-  setStatus("{0} decoration objects from {1} kinds of this map".replace("{0}", o.count).replace("{1}", pool.length));
+  setStatus(`${o.count} decoration objects from ${pool.length} kinds of this map`);
 }
 $("#sc-decor").addEventListener("click", () => decorate(null));
 
@@ -196,7 +196,7 @@ async function endStampPath(lay) {
   }
   made.push(await placeStamp(p.pts[p.pts.length - 1], yaw));  // the end turned like the last stretch
   markDirty();
-  setStatus("Path laid: {0} ground stamps".replace("{0}", made.length));
+  setStatus(`Path laid: ${made.length} ground stamps`);
 }
 renderer.domElement.addEventListener("pointerdown", (e) => { if (stampPath && e.button === 0) e.stopImmediatePropagation(); }, true);
 renderer.domElement.addEventListener("pointerup", (e) => {
@@ -228,7 +228,7 @@ $("#project-file").addEventListener("change", async () => {
   if (!name) return;
   if (dirty && !confirm("Discard unsaved changes?")) return;
   const r = await postJSON("project/import", {}, { name, data: f.data });
-  if (!r.ok) return setStatus("Project not loaded: {0}".replace("{0}", r.data.error));
+  if (!r.ok) return setStatus(`Project not loaded: ${r.data.error}`);
   dirty = false;
   location.reload();
 });

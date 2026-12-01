@@ -19,14 +19,14 @@ function lockSelection() {
   saveLocks();
   const n = selection.length;
   select([]);
-  setStatus("{0} object(s) locked · Ctrl+Shift+L unlocks all".replace("{0}", n));
+  setStatus(`${n} object(s) locked · Ctrl+Shift+L unlocks all`);
   renderObjectList();
 }
 function unlockAll() {
   const n = lockedIds.size;
   lockedIds.clear();
   saveLocks();
-  setStatus("{0} object(s) unlocked".replace("{0}", n));
+  setStatus(`${n} object(s) unlocked`);
   renderObjectList();
 }
 
@@ -47,12 +47,12 @@ function showHoverBox(o) {
 // ---------- more object tools: random size, onto the grid, reset rotation or size ----------
 function randomSize() {
   return transformSelection((o) => o.scale.multiplyScalar(0.9 + Math.random() * 0.2),
-    "{0} object(s) got a random size (±10%)".replace("{0}", selection.length));
+    `${selection.length} object(s) got a random size (±10%)`);
 }
 function snapToGrid() {
   const s = +$("#snap-t").value || 0.5;
   return transformSelection((o) => { o.position.x = Math.round(o.position.x / s) * s; o.position.z = Math.round(o.position.z / s) * s; },
-    "Onto the grid ({0} units)".replace("{0}", s));
+    `Onto the grid (${s} units)`);
 }
 function resetRotation() {
   return transformSelection((o) => o.quaternion.identity(), "Rotation reset");
@@ -69,12 +69,12 @@ function turnGroup(sign) {
   return transformSelection((o) => {
     o.position.sub(c).applyQuaternion(q).add(c);
     o.quaternion.premultiply(q);
-  }, "Selection turned by {0}° around its middle".replace("{0}", deg));
+  }, `Selection turned by ${deg}° around its middle`);
 }
 async function copyAsJson() {
   if (!selection.length) return;
   const text = JSON.stringify(selection.map((o) => o.userData.entity), null, 1);
-  try { await navigator.clipboard.writeText(text); setStatus("{0} object(s) copied as JSON".replace("{0}", selection.length)); }
+  try { await navigator.clipboard.writeText(text); setStatus(`${selection.length} object(s) copied as JSON`); }
   catch { setStatus("The clipboard could not be used"); }
 }
 async function renameObject(o, name) {
@@ -84,7 +84,7 @@ async function renameObject(o, name) {
   o.userData.entity.name = name;
   markDirty();
   renderObjectList();
-  setStatus("Renamed to {0}".replace("{0}", name));
+  setStatus(`Renamed to ${name}`);
 }
 
 // ---------- the map's border (its size in tiles, from the DS1) ----------
@@ -115,13 +115,13 @@ function mapStats() {
   const go = gameObjects?.objects || [];
   const lines = [
     presetPath.replace("data/hd/env/preset/", ""),
-    coll ? "Size: {0} × {1} tiles".replace("{0}", coll.width).replace("{1}", coll.height) : "",
-    "{0} objects, {1} different models".replace("{0}", doc.entities.length).replace("{1}", models.size),
-    "Game objects: {0} NPCs/monsters, {1} objects".replace("{0}", go.filter((g) => g.type === 1).length).replace("{1}", go.filter((g) => g.type !== 1).length),
-    "Hidden: {0} · locked: {1}".replace("{0}", hiddenIds.size).replace("{1}", lockedIds.size),
-    "Lights: {0}".replace("{0}", doc.entities.filter((e) => (e.components || []).some((c) => /LightDefinitionComponent$/.test(c.type))).length),
-    coll ? "Outside the map border: {0} object(s)".replace("{0}", [...entityObjects.values()].filter((o) => !o.userData.terrain &&
-      (o.position.x < -5 || o.position.z < -5 || o.position.x > coll.width * 10 + 5 || o.position.z > coll.height * 10 + 5)).length) : "",
+    coll ? `Size: ${coll.width} × ${coll.height} tiles` : "",
+    `${doc.entities.length} objects, ${models.size} different models`,
+    `Game objects: ${go.filter((g) => g.type === 1).length} NPCs/monsters, ${go.filter((g) => g.type !== 1).length} objects`,
+    `Hidden: ${hiddenIds.size} · locked: ${lockedIds.size}`,
+    `Lights: ${doc.entities.filter((e) => (e.components || []).some((c) => /LightDefinitionComponent$/.test(c.type))).length}`,
+    coll ? `Outside the map border: ${[...entityObjects.values()].filter((o) => !o.userData.terrain &&
+      (o.position.x < -5 || o.position.z < -5 || o.position.x > coll.width * 10 + 5 || o.position.z > coll.height * 10 + 5)).length} object(s)` : "",
     "", "By kind",
     ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${String(n).padStart(5)}  ${k}`),
     "", "Most used models",

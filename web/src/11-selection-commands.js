@@ -5,13 +5,13 @@ function invertSelection() {
   const all = [...entityObjects.values()].filter((o) => o.visible && !o.userData.terrain && !now.has(o) && pickable(o) &&
     (showHelpers || !(o.children[0] && o.children[0].userData.helper)));
   select(all);
-  setStatus("{0} object(s) selected".replace("{0}", all.length));
+  setStatus(`${all.length} object(s) selected`);
 }
 // , and . turn the selection around the vertical axis by the rotation snap (each object around itself)
 function turnSelection(sign) {
   const deg = (+$("#snap-r").value || 15) * sign;
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
-  return transformSelection((o) => o.quaternion.premultiply(q), "Turned by {0}°".replace("{0}", deg));
+  return transformSelection((o) => o.quaternion.premultiply(q), `Turned by ${deg}°`);
 }
 async function duplicateAtCursor() {
   if (!selection.length || !cursorGround) return;
@@ -32,7 +32,7 @@ async function copyPosition() {
   const p = primary()?.position || (gameSel && gameSel.position);
   if (!p) return;
   const text = `${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`;
-  try { await navigator.clipboard.writeText(text); setStatus("Position copied: {0}".replace("{0}", text)); }
+  try { await navigator.clipboard.writeText(text); setStatus(`Position copied: ${text}`); }
   catch { setStatus(text); }
 }
 

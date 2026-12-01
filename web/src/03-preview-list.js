@@ -121,7 +121,7 @@ async function explodePrefab() {
   let sub = null;
   try { sub = await (await fetch(api("preset", { path: pf.prefab }))).json(); } catch { /* not reachable */ }
   // a prefab that could not be read is not removed (it would leave nothing in its place)
-  if (!sub || !Array.isArray(sub.entities) || !sub.entities.length) return setStatus("The prefab could not be read: {0}".replace("{0}", pf.prefab));
+  if (!sub || !Array.isArray(sub.entities) || !sub.entities.length) return setStatus(`The prefab could not be read: ${pf.prefab}`);
   if (primary() !== o) return;  // the selection changed while the prefab loaded
   beginEdit();
   o.updateMatrix();
@@ -199,9 +199,9 @@ function renderObjectList() {
   for (const ent of doc.entities) { const k = kindOf(ent)[1]; kinds.set(k, (kinds.get(k) || 0) + 1); }
   const ks = $("#object-kind"), want = ks.value;
   ks.textContent = "";
-  ks.append(new Option("All kinds ({0})".replace("{0}", doc.entities.length), ""));
-  ks.append(new Option("Only the selected ({0})".replace("{0}", selection.length), "__sel"));
-  if (lockedIds?.size) ks.append(new Option("Only the locked ({0})".replace("{0}", lockedIds.size), "__lock"));
+  ks.append(new Option(`All kinds (${doc.entities.length})`, ""));
+  ks.append(new Option(`Only the selected (${selection.length})`, "__sel"));
+  if (lockedIds?.size) ks.append(new Option(`Only the locked (${lockedIds.size})`, "__lock"));
   for (const [k, n] of [...kinds].sort((a, b) => b[1] - a[1])) ks.append(new Option(`${k} (${n})`, k));
   ks.value = kinds.has(want) || want === "__sel" || (want === "__lock" && lockedIds?.size) ? want : "";
   const order = $("#object-sort").value;
@@ -267,7 +267,7 @@ $("#object-select-all").addEventListener("click", () => {
   const ids = [...document.querySelectorAll("#object-list li")].map((li) => +li.dataset.id);
   const objs = ids.map((id) => entityObjects.get(id)).filter((o) => o && o.visible && !o.userData.terrain);
   select(objs);
-  setStatus("{0} object(s) selected".replace("{0}", objs.length));
+  setStatus(`${objs.length} object(s) selected`);
 });
 
 // ---------- place at the mouse cursor ----------

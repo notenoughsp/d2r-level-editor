@@ -73,7 +73,7 @@ $("#mon-save").addEventListener("click", async () => {
   if (!monData) return;
   formToMonster();
   const r = await postJSON("monsters", {}, { monsters: monData.monsters });
-  if (!r.ok) return setStatus("Monsters not saved: {0}".replace("{0}", r.data.error));
+  if (!r.ok) return setStatus(`Monsters not saved: ${r.data.error}`);
   monData.monsters = r.data.monsters;  // same order (removed monsters stay as hidden entries)
   monDirty = false;
   renderMonsters();
@@ -145,10 +145,10 @@ $("#it-del").addEventListener("click", () => {
 $("#it-save").addEventListener("click", async () => {
   formToItem();
   const r = await postJSON("items", {}, { items: itemData.items });
-  if (!r.ok) return ($("#it-msg").textContent = "Not saved: {0}".replace("{0}", r.data.error));
+  if (!r.ok) return ($("#it-msg").textContent = `Not saved: ${r.data.error}`);
   itemData.items = r.data.items;
   renderItems();
-  $("#it-msg").textContent = "Saved: {0} item(s). They drop as unique items of their base item; with the export they go into the mod.".replace("{0}", r.data.items.length);
+  $("#it-msg").textContent = `Saved: ${r.data.items.length} item(s). They drop as unique items of their base item; with the export they go into the mod.`;
 });
 
 // ---------- copy the selection into the other variants of this map (the game picks one of them) ----------
@@ -157,12 +157,12 @@ async function copyToVariants() {
   const variants = await (await fetch(api("variants", { path: presetPath }))).json();
   if (!variants.length) return setStatus("This map has no other variants");
   const names = variants.map((v) => v.replace("data/hd/env/preset/", "")).join("\n");
-  if (!confirm("Copy the {0} selected object(s) at the same places into these maps?\n{1}".replace("{0}", selection.length).replace("{1}", names))) return;
+  if (!confirm(`Copy the ${selection.length} selected object(s) at the same places into these maps?\n${names}`)) return;
   if (dirty) await save();
   const r = await postJSON("copyto", {}, { targets: variants, entities: selection.map((o) => o.userData.entity) });
   if (!r.ok) return setStatus(r.data.error);
   await loadEdited();
-  setStatus("Copied into {0} variant(s): {1}".replace("{0}", r.data.maps.length).replace("{1}", r.data.maps.map((m) => m.split("/").pop()).join(", ")));
+  setStatus(`Copied into ${r.data.maps.length} variant(s): ${r.data.maps.map((m) => m.split("/").pop()).join(", ")}`);
 }
 
 // ---------- the map's lights light the view (the nearest ones, a few at a time) ----------
@@ -209,7 +209,7 @@ function startFlight() {
   if (list.length < 2) return setStatus("Store at least two views first (Ctrl+1 ... Ctrl+4)");
   flight = { list, i: 0, t: 0 };
   $("#view-pop").classList.add("hidden");
-  setStatus("Camera flight over {0} views (Esc stops it)".replace("{0}", list.length));
+  setStatus(`Camera flight over ${list.length} views (Esc stops it)`);
 }
 function updateFlight(dt) {
   if (!flight) return;
@@ -322,7 +322,7 @@ async function openChanges() {
   for (const e of orig.entities) if (!now.has(e.id)) changes.push(["removed", null, e]);
   const head = document.createElement("div");
   head.className = "hint";
-  head.textContent = "{0} change(s) against the game's original. \"Undo\" puts one back (Ctrl+Z works too).".replace("{0}", changes.length);
+  head.textContent = `${changes.length} change(s) against the game's original. "Undo" puts one back (Ctrl+Z works too).`;
   box.append(head);
   const label = { added: "added", changed: "changed", removed: "removed" };
   for (const [kind, cur, old] of changes) {
@@ -350,7 +350,7 @@ async function openChanges() {
       }
       select([]);
       markDirty();
-      setStatus("Change undone: {0}".replace("{0}", (cur || old).name));
+      setStatus(`Change undone: ${(cur || old).name}`);
       row.remove();
     });
     row.append(k, n, b);

@@ -67,7 +67,7 @@ async function runCheckNow() {
   try { r = await (await fetch(api("check"))).json(); } catch { r = null; }
   if (!r || !Array.isArray(r.problems)) {
     box.innerHTML = "";
-    const d = Object.assign(document.createElement("div"), { className: "error", textContent: "✗ " + "The check could not run: {0}".replace("{0}", r?.error || "No connection to the editor program") });
+    const d = Object.assign(document.createElement("div"), { className: "error", textContent: "✗ " + `The check could not run: ${r?.error || "No connection to the editor program"}` });
     box.append(d);
     return [];
   }
@@ -75,7 +75,7 @@ async function runCheckNow() {
   if (dirty) probs.unshift({ level: "warn", text: "The open map has unsaved changes (only saved work is exported)" });
   box.textContent = "";
   if (!probs.length) {
-    box.innerHTML = `<div class="ok">✓ No problems found (${"{0} edited map(s)".replace("{0}", r.maps)})</div>`;
+    box.innerHTML = `<div class="ok">✓ No problems found (${r.maps} edited map(s))</div>`;
   }
   for (const p of probs) {
     const d = document.createElement("div");
@@ -110,19 +110,19 @@ $("#ex-open").addEventListener("click", () => postJSON("reveal"));
 $("#ex-go").addEventListener("click", async () => {
   if (checkRun) await checkRun;  // an export clicked while the check still runs counts its errors too
   const errors = [...document.querySelectorAll("#ex-check .error")].length;
-  if (errors && !confirm("The check found {0} error(s). Export anyway?".replace("{0}", errors))) return;
+  if (errors && !confirm(`The check found ${errors} error(s). Export anyway?`)) return;
   const infoBody = Object.fromEntries(EXPORT_FIELDS.map((k) => [k, $("#ex-" + k).value]));
   localStorage.setItem("modName", infoBody.name);
   $("#ex-go").disabled = true;
   $("#ex-result").textContent = "Exporting …";
   try {
     const r = await postJSON("export", {}, { info: infoBody, zip: $("#ex-zip").checked });
-    if (!r.ok) { $("#ex-result").textContent = "Export failed: {0}".replace("{0}", r.data.error); return; }
-    let msg = "Exported: {0} file(s) to {1}".replace("{0}", r.data.files).replace("{1}", r.data.mod);
-    if (r.data.zip) msg += "\n" + "Zip for uploading: {0}".replace("{0}", r.data.zip);
+    if (!r.ok) { $("#ex-result").textContent = `Export failed: ${r.data.error}`; return; }
+    let msg = `Exported: ${r.data.files} file(s) to ${r.data.mod}`;
+    if (r.data.zip) msg += "\n" + `Zip for uploading: ${r.data.zip}`;
     $("#ex-result").textContent = msg;
     $("#ex-open").classList.toggle("hidden", !r.data.zip);
-    setStatus("Exported: {0} file(s) to {1}".replace("{0}", r.data.files).replace("{1}", r.data.mod));
+    setStatus(`Exported: ${r.data.files} file(s) to ${r.data.mod}`);
     noteExport(infoBody.name);
   } finally { $("#ex-go").disabled = false; }
 });
@@ -172,7 +172,7 @@ window.addEventListener("keydown", (e) => {
     options.gizmoSize = Math.max(0.3, Math.min(3, +(options.gizmoSize + (ev.key === "+" ? 0.1 : -0.1)).toFixed(1)));
     gizmo.size = options.gizmoSize;
     localStorage.setItem("options", JSON.stringify(options));
-    return setStatus("Handle size {0}".replace("{0}", options.gizmoSize));
+    return setStatus(`Handle size ${options.gizmoSize}`);
   }
   if (ev.key.length === 1) {
     let key = ev.key.toLowerCase();
@@ -301,8 +301,8 @@ function renderPresets() {
 $("#preset-filter").addEventListener("input", () => { renderPresets(); countMaps(); });
 function countMaps() {
   const n = document.querySelectorAll("#preset-list li[data-path]").length;
-  $("#preset-filter").title = "{0} of {1} maps".replace("{0}", n).replace("{1}", presets.length);
-  $("#preset-count").textContent = $("#preset-filter").value ? "{0} of {1} maps".replace("{0}", n).replace("{1}", presets.length) : "{0} maps".replace("{0}", presets.length);
+  $("#preset-filter").title = `${n} of ${presets.length} maps`;
+  $("#preset-count").textContent = $("#preset-filter").value ? `${n} of ${presets.length} maps` : `${presets.length} maps`;
 }
 
 let modelTimer = null;
@@ -406,29 +406,29 @@ async function waitForRestart(version) {
 async function restartForUpdate(version) {
   if (dirty && !confirm("Discard unsaved changes?")) return;
   const r = await postJSON("update/apply");
-  if (!r.ok) return updateMessage("Update failed: {0}".replace("{0}", "not ready"));
+  if (!r.ok) return updateMessage(`Update failed: not ready`);
   dirty = false;
-  updateMessage("Restarting with version {0} …".replace("{0}", version));
+  updateMessage(`Restarting with version ${version} …`);
   waitForRestart(version);
 }
 async function downloadUpdate(info) {
   const r = await postJSON("update/download");
-  if (!r.ok) return updateMessage("Update failed: {0}".replace("{0}", r.data.error));
+  if (!r.ok) return updateMessage(`Update failed: ${r.data.error}`);
   const poll = async () => {
     let s;
     try { s = await (await fetch(api("update/state"))).json(); } catch { setTimeout(poll, 2000); return; }  // busy: ask again
     if (s.phase === "downloading") {
       const pct = s.total ? Math.round((100 * s.done) / s.total) : 0;
-      updateMessage("Downloading update … {0} %".replace("{0}", pct));
+      updateMessage(`Downloading update … ${pct} %`);
       setTimeout(poll, 700);
     } else if (s.phase === "unpacking") {
       updateMessage("Unpacking update …");
       setTimeout(poll, 700);
     } else if (s.phase === "ready") {
-      updateMessage("Version {0} is ready. Save your work, then restart.".replace("{0}", s.version),
+      updateMessage(`Version ${s.version} is ready. Save your work, then restart.`,
         [["Restart now", () => restartForUpdate(s.version)]]);
     } else {
-      updateMessage("Update failed: {0}".replace("{0}", s.error || s.phase));
+      updateMessage(`Update failed: ${s.error || s.phase}`);
     }
   };
   poll();
@@ -442,7 +442,7 @@ async function checkForUpdate() {
   const buttons = [["Update now", () => downloadUpdate(info)]];
   if (info.page) buttons.push(["What's new", () => window.open(info.page, "_blank")]);
   buttons.push(["Later", () => { localStorage.setItem("skipUpdate", info.latest); updateMessage(""); }]);
-  updateMessage("Version {0} is available (you have {1}).".replace("{0}", info.latest).replace("{1}", info.current), buttons);
+  updateMessage(`Version ${info.latest} is available (you have ${info.current}).`, buttons);
 }
 setTimeout(() => { if (options.checkUpdates) checkForUpdate(); }, 3000);
 
@@ -547,7 +547,7 @@ $("#npc-save").addEventListener("click", async () => {
   if (!npcData) return;
   formToNpc();
   const r = await postJSON("npcs", {}, { npcs: npcData.npcs });
-  if (!r.ok) return setStatus("NPCs not saved: {0}".replace("{0}", r.data.error));
+  if (!r.ok) return setStatus(`NPCs not saved: ${r.data.error}`);
   npcData.npcs = r.data.npcs;  // same order (removed NPCs stay as hidden entries)
   npcDirty = false;
   renderNpcs();

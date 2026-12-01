@@ -40,6 +40,13 @@ function loadModel(path) {
   return modelCache.get(key);
 }
 
+// The parts inside a placed model never move against the model (the entity's group moves): their
+// matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town)
+function freezeParts(obj) {
+  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  return obj;
+}
+
 function placeholder() {
   const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xc7a35a, wireframe: true }));
   m.userData.placeholder = true;
@@ -188,13 +195,13 @@ async function buildEntity(ent, parent, depth = 0) {
   const file = modelFileOf(ent);
   if (md && md.filename && comp(ent, "TerrainDefinitionComponent")) {
     g.userData.terrain = true; // ground mesh: neutral colour, not selectable
-    loadModel(md.filename).then((m) => { if (!m) return; const t = terrainObject(m); g.add(t); terrainReady(t); });
+    loadModel(md.filename).then((m) => { if (!m) return; const t = freezeParts(terrainObject(m)); g.add(t); terrainReady(t); });
   } else if (file) {
     const ph = placeholder();
     g.add(ph);
     loadModel(file).then((m) => {
       g.remove(ph);
-      g.add(m ? m.clone(true) : placeholder());
+      g.add(m ? freezeParts(m.clone(true)) : placeholder());
     });
     // a few entities (act 3 bog) have a model and a prefab: the game draws both
     if (pf && pf.prefab && depth < 4) buildPrefab(pf.prefab, g, depth);

@@ -37,8 +37,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
 
 function updateSelInfo() {
   const n = selection.length;
-  $("#sel-info").textContent = n ? "{0} selected".replace("{0}", n) + (hiddenIds.size ? " · " + "{0} hidden".replace("{0}", hiddenIds.size) : "")
-    : hiddenIds.size ? "{0} hidden".replace("{0}", hiddenIds.size) : "";
+  $("#sel-info").textContent = n ? `${n} selected` + (hiddenIds.size ? " · " + `${hiddenIds.size} hidden` : "")
+    : hiddenIds.size ? `${hiddenIds.size} hidden` : "";
 }
 function select(objs) {
   if (objs.length && gameSelBox) markFigure(null);
@@ -94,7 +94,7 @@ gizmo.addEventListener("dragging-changed", (e) => {
   } else if (dragStart) {
     dragStart = null;
     const n = selection.length, mode = gizmo.getMode();
-    setStatus((mode === "rotate" ? "{0} object(s) rotated" : mode === "scale" ? "{0} object(s) scaled" : "{0} object(s) moved").replace("{0}", n));
+    setStatus(`${n} object(s) ${mode === "rotate" ? "rotated" : mode === "scale" ? "scaled" : "moved"}`);
     if ($("#follow-ground").checked && gizmo.getMode() === "translate") {
       for (const o of selection) { o.position.y = groundHeight(o.position.x, o.position.z); writeTransform(o); }
       showProps();
@@ -132,7 +132,7 @@ function selectionExtent() {
   const box = new THREE.Box3();
   for (const o of selection) box.expandByPoint(o.position);
   const s = box.getSize(new THREE.Vector3());
-  return "Spread: {0} × {1} (height {2})".replace("{0}", s.x.toFixed(1)).replace("{1}", s.z.toFixed(1)).replace("{2}", s.y.toFixed(1));
+  return `Spread: ${s.x.toFixed(1)} × ${s.z.toFixed(1)} (height ${s.y.toFixed(1)})`;
 }
 function showProps() {
   const el = $("#props");
@@ -185,7 +185,7 @@ function showProps() {
       ev.stopImmediatePropagation();
       const v = parseFloat(ev.target.value);
       if (!(v > 0)) return;
-      transformSelection((x) => x.scale.setScalar(v), "Size {0}".replace("{0}", v));
+      transformSelection((x) => x.scale.setScalar(v), `Size ${v}`);
     });
     el.querySelectorAll("input[data-key]").forEach((inp) => inp.addEventListener("change", () => {
       const entry = beginEdit();
@@ -285,8 +285,8 @@ function updateUndoButtons() {
   $("#btn-undo").disabled = !undoStack.length;
   $("#btn-redo").disabled = !redoStack.length;
   const last = (s) => (s.length && s[s.length - 1].label ? ` · ${s[s.length - 1].label}` : "");
-  $("#btn-undo").title = "Ctrl+Z · {0} step(s)".replace("{0}", undoStack.length) + last(undoStack);
-  $("#btn-redo").title = "Ctrl+Y · {0} step(s)".replace("{0}", redoStack.length) + last(redoStack);
+  $("#btn-undo").title = `Ctrl+Z · ${undoStack.length} step(s)` + last(undoStack);
+  $("#btn-redo").title = `Ctrl+Y · ${redoStack.length} step(s)` + last(redoStack);
 }
 // undo and redo run one after the other: a held Ctrl+Z would otherwise rebuild objects twice at once
 let undoQueue = Promise.resolve();
@@ -384,7 +384,7 @@ async function duplicate() {
 
 async function removeSelected() {
   if (!selection.length) return;
-  if (options.confirmDelete && selection.length > options.confirmDelete && !confirm("Delete {0} objects?".replace("{0}", selection.length))) return;
+  if (options.confirmDelete && selection.length > options.confirmDelete && !confirm(`Delete ${selection.length} objects?`)) return;
   const entry = beginEdit();
   const gone = selection.map((o) => o.userData.entity);
   const goneSet = new Set(gone);
@@ -416,7 +416,7 @@ async function save() {
     renderTabs();
     updateSceneInfo();
     setStatus("Saved: " + presetPath.replace("data/hd/env/preset/", ""));
-    $("#btn-save").title = "Ctrl+S · last saved {0}".replace("{0}", new Date().toLocaleTimeString(locale()));
+    $("#btn-save").title = `Ctrl+S · last saved ${new Date().toLocaleTimeString(locale())}`;
     const li = document.querySelector(`#preset-list li[data-path="${presetPath}"]`);
     if (li) li.classList.add("edited");
     editedMaps.add(presetPath);
@@ -593,12 +593,12 @@ function clearStroke() {
 function setTool(t) {
   $("#tool").value = t;
   $("#tool").dispatchEvent(new Event("change"));
-  setStatus("Tool: {0}".replace("{0}", $("#tool").selectedOptions[0].textContent));
+  setStatus(`Tool: ${$("#tool").selectedOptions[0].textContent}`);
 }
 function setBrush(step) {
   const sel = $("#brush"), i = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + step));
   sel.selectedIndex = i;
-  setStatus("Brush {0}".replace("{0}", sel.options[i].textContent));
+  setStatus(`Brush ${sel.options[i].textContent}`);
 }
 const brush = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 10), new THREE.MeshBasicMaterial({ color: 0xffd400, wireframe: true, depthTest: false }));
 brush.renderOrder = 11;
