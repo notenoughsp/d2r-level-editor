@@ -557,7 +557,6 @@ async function followCollision(objs, entry) {
   showProps();
 }
 
-const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function tileAt(e) {
   aimAt(e);
   const hit = groundHit(raycaster.ray);  // the tile under the mouse also on hills
