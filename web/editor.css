@@ -3,7 +3,6 @@ html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px 
 body { display: flex; flex-direction: column; }
 #toolbar { min-height: 40px; flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: #1c1a17; border-bottom: 1px solid #3a3326; }
 #toolbar .title { color: #c7a35a; font-weight: 600; margin-right: 12px; }
-#toolbar .sep { width: 1px; height: 22px; background: #3a3326; }
 #statusbar { height: 24px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 10px; background: #1c1a17;
   border-top: 1px solid #3a3326; color: #999; font-size: 12px; white-space: nowrap; overflow: hidden; }
 #status { flex: 1; overflow: hidden; text-overflow: ellipsis; }
@@ -227,7 +226,6 @@ body.no-tips [title] { pointer-events: auto; }
 .splitter::after { content: ""; position: absolute; left: 1px; right: 1px; top: 50%; height: 30px; margin-top: -15px; border-left: 1px dotted #777; border-right: 1px dotted #777; }
 /* ---- toolbar ---- */
 #toolbar { gap: 8px; padding: 5px 8px; align-items: center; }
-#toolbar .sep { display: none; }
 .tb-group { display: inline-flex; align-items: center; gap: 3px; padding: 2px; border: 1px solid #2e2a22; border-radius: 5px; background: #191713; flex-wrap: nowrap; }
 .tb-group > button, .tb-group > select, .tb-group > label { margin: 0; }
 .tb-group button { padding: 4px 8px; }
