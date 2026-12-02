@@ -97,7 +97,7 @@ if IN_PLACE:  # the map keeps its ground (terrain, stamps), DS1 tiles and game o
     info = {"size": server.preset_size(TEMPLATE)}
     (server.PROJECT / dst).parent.mkdir(parents=True, exist_ok=True)
 else:
-    info = server.new_map(TEMPLATE, NAME, True)
+    info = server.copy_map(TEMPLATE, NAME, True)
     doc = json.loads((server.PROJECT / dst).read_text(encoding="utf-8"))
 md0, tf0 = example_md
 rnd = random.Random(7)

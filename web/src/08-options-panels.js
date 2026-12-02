@@ -487,20 +487,55 @@ $("#mm-merge").addEventListener("click", async () => {
 $("#ex-mods").addEventListener("click", () => { $("#export-dialog").classList.add("hidden"); openMods(); });
 $("#mm-close").addEventListener("click", () => $("#mods-dialog").classList.add("hidden"));
 
-// ---------- new map: a copy of a game map under a new name, optionally empty ----------
+// ---------- new map: a completely new map (size, ground, hills, start content) ----------
+let newMapOptions = null;
 async function newMap() {
-  const template = presetPath;
-  if (!template) return setStatus("Open the map to copy first (its size and ground are used).");
-  const name = prompt("Name of the new map (small letters, digits, _). It is a copy of the open map:", "my_map");
-  if (!name) return;
-  const empty = confirm("Remove all models and game objects from the copy (keep only the ground)?");
-  const r = await postJSON("newmap", {}, { template, name: name.toLowerCase(), empty });
-  if (!r.ok) return setStatus(`No new map: ${r.data.error}`);
-  presets = await (await fetch(api("presets"))).json();
-  await loadEdited();
-  await openPreset(r.data.path);
-  setStatus(`New map ${r.data.path.replace("data/hd/env/preset/", "")} (${r.data.size[0]} × ${r.data.size[1]} tiles). Use it as an area in the act editor or with "Take over a map".`);
+  if (!newMapOptions) {
+    newMapOptions = await (await fetch(api("newmap/options"))).json();
+    const sel = $("#nm-ground");
+    for (const g of newMapOptions.grounds) sel.append(new Option(g.name, g.key));
+    for (const id of ["#nm-w", "#nm-h"]) Object.assign($(id), { min: newMapOptions.min, max: newMapOptions.max });
+    const box = $("#nm-content");
+    for (const c of newMapOptions.content) {
+      const l = document.createElement("label");
+      l.className = "check-line";
+      l.innerHTML = `<input type="checkbox" value="${escHtml(c.key)}"${c.default ? " checked" : ""}> ${escHtml(c.name)}`;
+      box.append(l);
+    }
+  }
+  $("#nm-result").textContent = "";
+  $("#newmap-dialog").classList.remove("hidden");
+  $("#nm-name").focus();
 }
+$("#nm-hills").addEventListener("input", () => ($("#nm-hills-v").textContent = Number($("#nm-hills").value).toFixed(2)));
+$("#nm-dice").addEventListener("click", () => ($("#nm-seed").value = 1 + Math.floor(Math.random() * 99999)));
+$("#nm-title").addEventListener("input", () => {
+  // the file name follows the shown name until it is typed in by hand
+  if ($("#nm-name").dataset.own) return;
+  $("#nm-name").value = $("#nm-title").value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+});
+$("#nm-name").addEventListener("input", () => ($("#nm-name").dataset.own = $("#nm-name").value ? "1" : ""));
+$("#nm-cancel").addEventListener("click", () => $("#newmap-dialog").classList.add("hidden"));
+$("#nm-create").addEventListener("click", async () => {
+  const body = {
+    name: $("#nm-name").value.trim().toLowerCase(), title: $("#nm-title").value.trim(), ground: $("#nm-ground").value,
+    width: $("#nm-w").value, height: $("#nm-h").value, hills: $("#nm-hills").value, seed: $("#nm-seed").value,
+    content: [...$("#nm-content").querySelectorAll("input:checked")].map((i) => i.value),
+  };
+  $("#nm-create").disabled = true;
+  $("#nm-result").textContent = "Making the map …";
+  try {
+    const r = await postJSON("newmap", {}, body);
+    if (!r.ok) return ($("#nm-result").textContent = r.data.error);
+    $("#newmap-dialog").classList.add("hidden");
+    presets = await (await fetch(api("presets"))).json();
+    await loadEdited();
+    await openPreset(r.data.path);
+    setStatus(`New map ${r.data.path.replace("data/hd/env/preset/", "")} (${r.data.size[0]} × ${r.data.size[1]} tiles).`);
+  } finally {
+    $("#nm-create").disabled = false;
+  }
+});
 $("#preset-new").addEventListener("click", newMap);
 
 // act editor: an area with a fixed map (a map of the project or the game, edited in the editor)

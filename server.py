@@ -1218,7 +1218,10 @@ def list_kits():
 # New areas, bosses and quest chains are built by the separate d2r-world-mods tools (World
 # Waypoints, quest plugin). The editor edits their act description and runs them when they are
 # found next to the editor (or in D2R_WORLD_MODS).
-WORLD = pathlib.Path(os.environ.get("D2R_WORLD_MODS") or ROOT.parent / "d2r-world-mods")
+# d2r-world-mods: next to the editor's checkout, or (packaged program) the parts for own maps that
+# tools/build_app.py copies into app/world-mods
+WORLD = pathlib.Path(os.environ.get("D2R_WORLD_MODS") or (ROOT / "world-mods" if (ROOT / "world-mods").is_dir()
+                                                           else ROOT.parent / "d2r-world-mods"))
 _world_catalog = None
 
 
@@ -1277,9 +1280,9 @@ def free_offset(w, h, act=4, taken=()):
     raise ValueError("No free place for the new area in this act's world.")
 
 
-def new_map(template, name, empty):
-    """A new map in the project: a copy of a game map (preset JSON and DS1 tiles) under a new name,
-    optionally without its models and game objects. The terrain stays at the template's paths."""
+def copy_map(template, name, empty):
+    """A copy of a game map (preset JSON and DS1 tiles) under a new name, optionally without its
+    models and game objects (tools/showcase_map.py). The terrain stays at the template's paths."""
     template = template.replace("\\", "/").lower()
     if not re.fullmatch(r"data/hd/env/preset/[a-z0-9_/]+\.json", template):
         raise ValueError("Choose a map as template.")
@@ -1305,6 +1308,81 @@ def new_map(template, name, empty):
     write_project(dst_ds1, d.to_bytes())
     w, h = preset_size(template)
     return {"path": dst, "size": [w, h], "terrain": terrain}
+
+
+OWN_MAPS_FILE = PROJECT.parent / "editor_state" / "own_maps.json"
+
+
+def own_maps():
+    """The brand-new maps made with the New map dialog: path -> settings (the map menu uses them)."""
+    try:
+        return json.loads(OWN_MAPS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def new_map_options():
+    import new_map as nm
+    return {"grounds": [{"key": k, "name": v[0]} for k, v in nm.GROUNDS.items()],
+            "content": [{"key": k, "name": v[0], "default": k == "waypoint"} for k, v in nm.CONTENT.items()],
+            "min": nm.MIN_TILES, "max": nm.MAX_TILES, "own": len(own_maps()), "world": (WORLD / "tools" / "own_maps.py").exists()}
+
+
+def new_map(body):
+    """A completely new map in the project (tools/new_map.py): any size, a ground type, hills and
+    start content. It goes into the folder of the ground's game map, so its tile set fits."""
+    import new_map as nm
+    name = str(body.get("name", "")).strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]{2,40}", name) or reserved_name(name):
+        raise ValueError("Map name: 2-40 small letters, digits or _, not a Windows device name such as con")
+    ground = body.get("ground")
+    if ground not in nm.GROUNDS:
+        raise ValueError("Choose a ground type.")
+    template = nm.GROUNDS[ground][1]
+    width, height = whole_number(body.get("width"), 0, "width"), whole_number(body.get("height"), 0, "height")
+    if not (nm.MIN_TILES <= width <= nm.MAX_TILES and nm.MIN_TILES <= height <= nm.MAX_TILES):
+        raise ValueError(f"Size: {nm.MIN_TILES} to {nm.MAX_TILES} tiles each way.")
+    try:
+        hills = min(max(float(body.get("hills", 0)), 0.0), 1.0)
+    except (TypeError, ValueError):
+        raise ValueError("Hills: a number from 0 to 1") from None
+    seed = whole_number(body.get("seed", 1), 1, "seed")
+    content = [k for k in body.get("content", []) if isinstance(k, str)]
+    path = template.rsplit("/", 1)[0] + f"/{name}.json"
+    if known_file(path) or known_file(path.replace("data/hd/env/preset/", "data/global/tiles/")[:-5] + ".ds1"):
+        raise ValueError(f"A map {name} exists already in {path.rsplit('/', 1)[0]}.")
+    objects = nm.content_objects(content, width + 1, height + 1)
+    files = nm.build(lambda p: read_asset(p, original=True), write_project, read_asset, path, width, height,
+                     hills, seed, template_preset=template, template_ds1=ds1_for_preset(template), objects=objects,
+                     level=nm.GROUNDS[ground][2])
+    maps = own_maps()
+    maps[path] = {"name": body.get("title") or name, "ground": ground, "size": [width, height], "hills": hills,
+                  "seed": seed, "content": content, "act": nm.OWN_MAPS_ACT}
+    write_atomic(OWN_MAPS_FILE, json.dumps(maps, indent=1).encode())
+    _size_cache.pop(path, None)
+    return {"path": path, "size": [width, height], "files": files}
+
+
+OWN_MAPS_IDS = PROJECT.parent / "editor_state" / "own_maps_ids.json"
+
+
+def own_maps_step(*args):
+    """d2r-world-mods/tools/own_maps.py (build: register the own maps in the project; install <mod>:
+    the d2r-maps plugin, its ini and the window graphics into an exported mod)."""
+    tool = WORLD / "tools" / "own_maps.py"
+    if not tool.exists():
+        raise ValueError(f"Own maps need d2r-world-mods ({WORLD}); it was not found.")
+    env = dict(os.environ, D2R_EDITOR_DATA=str(PROJECT.parent), D2R_GAME=str(casc.GAME), D2R_EDITOR_TOOLS=str(ROOT / "tools"))
+    r = subprocess.run([sys.executable, "-I", str(tool), *args], env=env, capture_output=True, text=True, timeout=1200)
+    if r.returncode:
+        raise ValueError("Own maps: " + ((r.stdout or "") + (r.stderr or ""))[-1500:])
+    return (r.stdout or "").strip()
+
+
+def own_maps_used():
+    """Own maps to put into the game: maps of the New map dialog, or ones that were (their levels
+    must turn into Unused rows when the last map is removed)."""
+    return bool(own_maps()) or OWN_MAPS_IDS.exists()
 
 
 def world_state():
@@ -1769,6 +1847,10 @@ def export_mod(name, info=None, make_zip=False):
     check_mod_name(name)
     mod = pathlib.Path(casc.GAME) / "mods" / name
     data_root = mod / f"{name}.mpq"
+    # own maps (New map dialog): their levels, names, cube recipe and yellow portal go into the
+    # project first, so they are exported with everything else
+    own = own_maps_used()
+    own_log = own_maps_step("build") if own else ""
     # not the temporary files of a save that was cut off (write_atomic): the game would load them
     files = [p for p in PROJECT.rglob("*") if p.is_file() and not p.name.endswith(".tmp")]
     if data_root.exists():
@@ -1817,6 +1899,11 @@ def export_mod(name, info=None, make_zip=False):
     else:
         (pdir / "d2r-npc.dll").unlink(missing_ok=True)
         (pdir / "d2r-npc.ini").unlink(missing_ok=True)
+    if own:  # the d2r-maps plugin: the yellow portal, the Own Maps window and travel
+        own_log += "\n" + own_maps_step("install", name)
+    else:
+        (pdir / "d2r-maps.dll").unlink(missing_ok=True)
+        (pdir / "d2r-maps.ini").unlink(missing_ok=True)
     plugin = ROOT / "plugin" / "d2r-fixed-seed.dll"
     if plugin.exists():
         pdir = mod / "d2rloader" / "plugins"
@@ -1831,6 +1918,8 @@ def export_mod(name, info=None, make_zip=False):
                                              "description": (info or {}).get("description") or "HD level edits made with the D2R level editor.",
                                              "website": (info or {}).get("website") or ""}}, indent=2))
     result = {"mod": str(mod), "files": len(files)}
+    if own:
+        result["own_maps"] = own_log
     if make_zip:
         result["zip"] = str(make_upload_zip(name, mod, info or {}))
     return result
@@ -1873,6 +1962,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.static(WEB / rel)
             elif u.path.startswith("/three/"):
                 self.static(WEB / "node_modules" / "three" / u.path[len("/three/"):])
+            elif u.path == "/api/newmap/options":
+                self.send(200, new_map_options())
             elif u.path == "/api/presets":
                 self.send(200, list_presets())
             elif u.path == "/api/kits":
@@ -2155,7 +2246,7 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/newmap":
                 body = self.body_json()
                 try:
-                    self.send(200, new_map(body.get("template", ""), str(body.get("name", "")).lower(), bool(body.get("empty"))))
+                    self.send(200, new_map(body))
                 except ValueError as e:
                     self.send(400, {"error": str(e)})
             elif u.path in ("/api/world/spec", "/api/world/build"):
@@ -2260,7 +2351,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    # "auto": the first free port from 8765 on (the launcher, D2REditor.exe); it is written to the
+    # file in D2R_EDITOR_PORT_FILE once the server listens, so the launcher needs no network code
+    auto = len(sys.argv) > 1 and sys.argv[1] == "auto"
+    port = 8765 if auto or len(sys.argv) < 2 else int(sys.argv[1])
     # On Windows "reuse address" lets a second server take the same port without an error; requests
     # then go to either of them. Off, so a second start fails and says so.
     ThreadingHTTPServer.allow_reuse_address = os.name != "nt"
@@ -2270,10 +2364,18 @@ if __name__ == "__main__":
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows: no other program can take the port over
                 self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             super().server_bind()
-    try:
-        httpd = EditorServer(("127.0.0.1", port), Handler)
-    except OSError:
+    httpd = None
+    for candidate in range(port, 8800 if auto else port + 1):
+        try:
+            httpd = EditorServer(("127.0.0.1", candidate), Handler)
+            port = candidate
+            break
+        except OSError:
+            continue
+    if httpd is None:
         sys.exit(f"Port {port} is in use: the editor may already run at http://127.0.0.1:{port}/ "
                  f"(or start it on another port: server.py <port>)")
+    if os.environ.get("D2R_EDITOR_PORT_FILE"):
+        write_atomic(pathlib.Path(os.environ["D2R_EDITOR_PORT_FILE"]), str(port).encode())
     print(f"D2R editor on http://127.0.0.1:{port}/  ({len(names)} assets)")
     httpd.serve_forever()

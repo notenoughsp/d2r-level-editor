@@ -5,6 +5,8 @@
   python -I tools/build_app.py --release  for other people: dist/D2R Level Editor (release) and a zip,
                                           with an empty data/ folder (no maps, cache, settings or profile)
   python -I tools/build_app.py --own-data [out dir]   portable copy with its own data/ (copied once)
+  --single (with any of the above)        also one file: <out>.exe, the folder packed onto
+                                          launcher/D2REditorStub.exe (it unpacks to %LOCALAPPDATA%)
 
   <out>/D2REditor.exe   launcher (launcher/build.cmd)
   <out>/runtime/        copy of this Python with only the standard library, numpy and Pillow
@@ -23,6 +25,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 RELEASE = "--release" in sys.argv
 OWN_DATA = "--own-data" in sys.argv or RELEASE
+SINGLE = "--single" in sys.argv
 OUT = pathlib.Path(ARGS[0]) if ARGS else ROOT / "dist" / ("D2R Level Editor (release)" if RELEASE else "D2R Level Editor")
 PY = pathlib.Path(sys.base_prefix)
 
@@ -87,7 +90,26 @@ def copy_app(dst):
     plugin.mkdir()
     for f in ("d2r-fixed-seed.dll", "d2r-test-harness.dll", "d2r-npc.dll"):
         shutil.copy2(ROOT / "plugin" / f, plugin)
+    copy_own_maps(dst)
     copy_licenses(dst)
+
+
+WORLD = ROOT.parent / "d2r-world-mods"
+OWN_MAPS_TOOLS = ("own_maps.py", "new_zone.py", "world_waypoints.py", "yellow_portal.py")
+
+
+def copy_own_maps(dst):
+    """The parts of d2r-world-mods the own maps (New map dialog) need in game: the tools that register
+    them on export and the d2r-maps plugin (server.py looks for them in app/world-mods)."""
+    if not (WORLD / "tools" / "own_maps.py").exists():
+        print(f"note: {WORLD} not found; own maps will not go into the game from this build")
+        return
+    out = dst / "world-mods"
+    (out / "tools").mkdir(parents=True)
+    (out / "plugin").mkdir()
+    for f in OWN_MAPS_TOOLS:
+        shutil.copy2(WORLD / "tools" / f, out / "tools" / f)
+    shutil.copy2(WORLD / "plugin" / "d2r-maps.dll", out / "plugin" / "d2r-maps.dll")
 
 
 def copy_licenses(dst):
@@ -149,6 +171,36 @@ def main():
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         zip_path = shutil.make_archive(str(OUT.parent / f"D2R-Level-Editor-{version}"), "zip", OUT.parent, OUT.name)
         print("zip:", zip_path, f"({pathlib.Path(zip_path).stat().st_size / 2 ** 20:.0f} MB)")
+
+    if SINGLE:
+        print("single:", make_single(OUT))
+
+
+def make_single(folder):
+    """One exe: the stub and every program file of the folder appended (not data/, whose place is
+    data_path.txt or the stub's own data folder). Layout: records {u32 path length, UTF-8 path,
+    u64 size, bytes}, then u64 offset of the first record, u64 build id, "D2RSFX01"."""
+    import hashlib
+    import struct
+    stub = ROOT / "launcher" / "D2REditorStub.exe"
+    if not stub.exists():
+        sys.exit("build launcher/D2REditorStub.exe first (launcher/build.cmd)")
+    files = sorted(f for f in folder.rglob("*") if f.is_file() and f.relative_to(folder).parts[0] != "data"
+                   and not f.name.endswith((".pyc", ".log")) and "__pycache__" not in f.parts)
+    out = folder.parent / f"{folder.name}.exe"
+    build_id = hashlib.sha256()
+    with open(out, "wb") as dst:
+        dst.write(stub.read_bytes())
+        first = dst.tell()
+        for f in files:
+            name = f.relative_to(folder).as_posix().encode("utf-8")
+            data = f.read_bytes()
+            dst.write(struct.pack("<I", len(name)) + name + struct.pack("<Q", len(data)))
+            dst.write(data)
+            build_id.update(name)
+            build_id.update(hashlib.sha256(data).digest())
+        dst.write(struct.pack("<QQ", first, int.from_bytes(build_id.digest()[:8], "little")) + b"D2RSFX01")
+    return f"{out} ({out.stat().st_size / 2 ** 20:.0f} MB, {len(files)} files)"
 
 
 if __name__ == "__main__":

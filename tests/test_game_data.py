@@ -64,7 +64,7 @@ class GameData(unittest.TestCase):
 
     def test_collision_on_a_map_made_with_new_map(self):
         s = self.server
-        s.new_map("data/hd/env/preset/act1/outdoors/bivouac.json", "collision_test_map", True)
+        s.copy_map("data/hd/env/preset/act1/outdoors/bivouac.json", "collision_test_map", True)
         ds1 = s.ds1_for_preset("data/hd/env/preset/act1/outdoors/collision_test_map.json")
         self.assertIsNone(s.game_ds1(ds1))  # only in the project
         self.assertEqual(s.collision_payload(ds1)["edited"], [])

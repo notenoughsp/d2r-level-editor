@@ -1,2 +1,30 @@
+#include "version.h"  // written by build.cmd from ..\VERSION
+
 1 ICON "editor.ico"
 1 24 "launcher.manifest"
+
+1 VERSIONINFO
+FILEVERSION VER_NUM
+PRODUCTVERSION VER_NUM
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "notenoughsp"
+      VALUE "FileDescription", "D2R Level Editor"
+      VALUE "FileVersion", VER_STR
+      VALUE "InternalName", "D2REditor"
+      VALUE "LegalCopyright", "Copyright (c) 2026 notenoughsp, MIT License"
+      VALUE "OriginalFilename", "D2REditor.exe"
+      VALUE "ProductName", "D2R Level Editor"
+      VALUE "ProductVersion", VER_STR
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

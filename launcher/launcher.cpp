@@ -10,10 +10,12 @@
 // ends with exit code 4. The launcher then swaps D2REditor.exe, app\ and runtime\ for the new
 // ones and starts the new server on the same port; the open editor window reloads itself.
 // A staged update that was not applied yet is applied at the next start. data\ is never touched.
+//
+// Start-up: the server picks a free port itself and writes it to data\port.txt once it listens;
+// the launcher waits for that file (no network code here). Python runs as pythonw.exe (no console)
+// inside a job object given at creation, so it ends with the launcher.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <winsock2.h>
-#include <ws2tcpip.h>
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -74,28 +76,12 @@ std::wstring ReadTail(const std::wstring& path, size_t max) {
   return w;
 }
 
-bool PortFree(int port) {
-  SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-  if (s == INVALID_SOCKET) return false;
-  sockaddr_in a{};
-  a.sin_family = AF_INET;
-  a.sin_port = htons((u_short)port);
-  inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
-  bool ok = bind(s, (sockaddr*)&a, sizeof(a)) == 0;
-  closesocket(s);
-  return ok;
-}
+std::wstring PortFile() { return g_data + L"\\port.txt"; }
 
-bool PortAnswers(int port) {
-  SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-  if (s == INVALID_SOCKET) return false;
-  sockaddr_in a{};
-  a.sin_family = AF_INET;
-  a.sin_port = htons((u_short)port);
-  inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
-  bool ok = connect(s, (sockaddr*)&a, sizeof(a)) == 0;
-  closesocket(s);
-  return ok;
+// The port in data\port.txt, or 0 while the server has not written it.
+int ReadPort() {
+  std::wstring p = ReadTail(PortFile(), 16);
+  return p.empty() ? 0 : _wtoi(p.c_str());
 }
 
 void PumpMessages() {
@@ -258,14 +244,15 @@ struct Server {
   HANDLE job = nullptr;
 };
 
+// port 0: the server takes the first free one from 8765 on and writes it to port.txt
 Server StartServer(int port) {
-  std::wstring python = g_dir + L"\\runtime\\python.exe";
+  std::wstring python = g_dir + L"\\runtime\\pythonw.exe";
   std::wstring server = g_dir + L"\\app\\server.py";
   if (!FileExists(server)) {  // dev checkout: launcher\launcher.exe next to server.py
     server = g_dir + L"\\..\\server.py";
     if (!FileExists(server)) Fail(L"app\\server.py is missing next to D2REditor.exe.");
   }
-  if (!FileExists(python)) python = L"python.exe";
+  if (!FileExists(python)) python = L"pythonw.exe";
 
   std::wstring log = g_data + L"\\server.log";
   SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
@@ -273,32 +260,47 @@ Server StartServer(int port) {
                            FILE_ATTRIBUTE_NORMAL, nullptr);
 
   SetEnvironmentVariableW(L"D2R_EDITOR_DATA", g_data.c_str());
+  SetEnvironmentVariableW(L"D2R_EDITOR_PORT_FILE", PortFile().c_str());
+  DeleteFileW(PortFile().c_str());
 
-  // -I ignores PYTHON* variables, so unbuffered output and UTF-8 are set by flags
-  std::wstring cmd = Quote(python) + L" -I -u -X utf8 " + Quote(server) + L" " + std::to_wstring(port);
-  STARTUPINFOW si{sizeof(si)};
-  si.dwFlags = STARTF_USESTDHANDLES;
-  si.hStdOutput = out;
-  si.hStdError = out;
-  si.hStdInput = nullptr;
+  // The server (and the test it may start) ends with the launcher, even if the launcher is killed:
+  // a job object that ends its processes when its last handle closes, given at creation.
   Server s;
-  if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr,
-                      g_data.c_str(), &si, &s.pi))
-    Fail(std::wstring(L"Could not start Python:\n") + cmd);
-  // The server (and the test it may start) ends with the launcher, even if the launcher is killed.
   s.job = CreateJobObjectW(nullptr, nullptr);
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{};
   li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
   SetInformationJobObject(s.job, JobObjectExtendedLimitInformation, &li, sizeof(li));
-  AssignProcessToJobObject(s.job, s.pi.hProcess);
-  ResumeThread(s.pi.hThread);
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+  std::vector<char> attrs(size);
+  auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrs.data());
+  const bool listed = InitializeProcThreadAttributeList(list, 1, 0, &size) &&
+                      UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &s.job, sizeof(s.job),
+                                                nullptr, nullptr);
+
+  // -I ignores PYTHON* variables, so unbuffered output and UTF-8 are set by flags
+  std::wstring cmd = Quote(python) + L" -I -u -X utf8 " + Quote(server) + L" " +
+                     (port ? std::to_wstring(port) : std::wstring(L"auto"));
+  STARTUPINFOEXW si{};
+  si.StartupInfo.cb = sizeof(si);
+  si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  si.StartupInfo.hStdOutput = out;
+  si.StartupInfo.hStdError = out;
+  si.StartupInfo.hStdInput = nullptr;
+  si.lpAttributeList = listed ? list : nullptr;
+  if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, listed ? EXTENDED_STARTUPINFO_PRESENT : 0, nullptr,
+                      g_data.c_str(), &si.StartupInfo, &s.pi))
+    Fail(std::wstring(L"Could not start Python:\n") + cmd);
+  if (listed) DeleteProcThreadAttributeList(list);
+  else AssignProcessToJobObject(s.job, s.pi.hProcess);  // Windows before 10: right after the start
   CloseHandle(s.pi.hThread);
   if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
   return s;
 }
 
-// Waits until the server listens. Returns the server's exit code if it ended, or -1 when ready.
-int WaitReady(Server& s, int port) {
+// Waits until the server listens (it writes port.txt then). Returns the server's exit code if it
+// ended, or -1 when ready (port is set then).
+int WaitReady(Server& s, int& port) {
   ULONGLONG start = GetTickCount64();
   bool long_note = false;
   for (;;) {
@@ -307,7 +309,10 @@ int WaitReady(Server& s, int port) {
       GetExitCodeProcess(s.pi.hProcess, &code);
       return (int)code;
     }
-    if (PortAnswers(port)) return -1;
+    if (int p = ReadPort()) {
+      port = p;
+      return -1;
+    }
     if (!long_note && GetTickCount64() - start > 4000) {
       long_note = true;
       ShowSplash(L"D2R Level Editor is starting …\nThe first start builds the game's file list (about 1 minute).");
@@ -343,8 +348,6 @@ void HandleServerExit(Server& s, int port) {
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  WSADATA wsa;
-  WSAStartup(MAKEWORD(2, 2), &wsa);
 
   g_dir = ExeDir();
   g_data = g_dir + L"\\data";
@@ -384,20 +387,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   int port = 8765;
   Server server;
   if (second) {
-    std::wstring p = ReadTail(g_data + L"\\port.txt", 16);
-    port = p.empty() ? 8765 : _wtoi(p.c_str());
+    if (int p = ReadPort()) port = p;
   } else {
-    while (port < 8800 && !PortFree(port)) port++;
-    std::string ps = std::to_string(port);
-    HANDLE h = CreateFileW((g_data + L"\\port.txt").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                           CREATE_ALWAYS, 0, nullptr);
-    if (h != INVALID_HANDLE_VALUE) {
-      DWORD w = 0;
-      WriteFile(h, ps.data(), (DWORD)ps.size(), &w, nullptr);
-      CloseHandle(h);
-    }
     for (;;) {
-      server = StartServer(port);
+      server = StartServer(0);
       int code = WaitReady(server, port);
       if (code < 0) break;
       CloseHandle(server.pi.hProcess);
@@ -463,9 +456,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   if (!second) {
     TerminateProcess(server.pi.hProcess, 0);
     CloseHandle(server.job);
-    DeleteFileW((g_data + L"\\port.txt").c_str());
+    DeleteFileW(PortFile().c_str());
   }
   if (mutex) CloseHandle(mutex);
-  WSACleanup();
   return 0;
 }

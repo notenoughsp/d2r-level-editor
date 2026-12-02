@@ -102,6 +102,15 @@ async function openExport() {
   $("#ex-result").textContent = "";
   $("#export-dialog").classList.remove("hidden");
   runCheck();
+  // own maps (New map dialog) go into the mod with their yellow portal and the Own Maps window
+  const own = await fetch(api("newmap/options")).then((r) => r.json()).catch(() => null);
+  const ownBox = $("#ex-own");
+  ownBox.classList.toggle("hidden", !own?.own);
+  if (own?.own) {
+    ownBox.textContent = own.world
+      ? `${own.own} own map(s) go into this mod. In game: a Scroll of Identify alone in the Horadric Cube (act 5) opens a yellow portal to the Own Maps window.`
+      : `${own.own} own map(s) cannot go into the game: d2r-world-mods was not found next to the editor.`;
+  }
 }
 $("#btn-export").addEventListener("click", openExport);
 $("#ex-cancel").addEventListener("click", () => $("#export-dialog").classList.add("hidden"));
@@ -119,6 +128,7 @@ $("#ex-go").addEventListener("click", async () => {
     const r = await postJSON("export", {}, { info: infoBody, zip: $("#ex-zip").checked });
     if (!r.ok) { $("#ex-result").textContent = `Export failed: ${r.data.error}`; return; }
     let msg = `Exported: ${r.data.files} file(s) to ${r.data.mod}`;
+    if (r.data.own_maps !== undefined) msg += "\n" + "Own maps: in act 5, through the yellow portal of the cube";
     if (r.data.zip) msg += "\n" + `Zip for uploading: ${r.data.zip}`;
     $("#ex-result").textContent = msg;
     $("#ex-open").classList.toggle("hidden", !r.data.zip);

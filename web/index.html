@@ -104,7 +104,7 @@
     <div class="tabs"><button class="tab active" data-tab="presets">Maps</button><button class="tab" data-tab="models">Models</button><button class="tab" data-tab="objects">Objects</button><button class="tab" data-tab="npcs">NPCs</button><button class="tab" data-tab="kits" title="Building kits: saved groups of objects for any map">Kits</button></div>
     <div class="pane" id="pane-presets">
       <div class="row-line"><span class="lbl">Project</span><select id="project-select" title="Each project has its own maps, NPCs, mod info and drafts"></select><button id="project-new" title="Start a new, empty project (the current one is kept)">New</button><button id="project-save" title="Save the project as one file, to share it or to move it to another PC">⤓</button><button id="project-load" title="Load a project file as a new project">⤒</button><input type="file" id="project-file" accept=".zip" class="hidden"></div>
-      <div class="prop-buttons"><button id="preset-new" title="A copy of the open map under a new name, optionally empty, e.g. for a new area">New map …</button></div>
+      <div class="prop-buttons"><button id="preset-new" title="A completely new map: size, ground, hills and start content of your choice">New map …</button></div>
       <input id="preset-filter" placeholder="Search maps, e.g. act1/town" title="↑/↓: walk the list · Enter: open the map"><span id="preset-count"></span>
       <label class="check-line"><input type="checkbox" id="preset-edited"> Only maps edited in this project</label>
       <ul id="preset-list" class="list" translate="no"></ul>
@@ -275,6 +275,25 @@
   </div>
   <div class="dialog-foot"><button id="lt-reset" disabled>Back to the game's</button><span class="spacer"></span><button id="lt-close">Close</button><button id="lt-save" class="primary" disabled>Save</button></div>
 </div></div>
+<div id="newmap-dialog" class="dialog hidden"><div class="dialog-box">
+  <div class="modal-head"><span>New map</span></div>
+  <div class="dialog-body">
+    <div class="hint">A completely new map, not a copy of a game map. It is saved in the project and listed under Maps.</div>
+    <div class="ex-grid">
+      <label>File name <input id="nm-name" maxlength="40" placeholder="my_map" title="Small letters, digits and _"></label>
+      <label>Shown name <input id="nm-title" maxlength="40" placeholder="My Map" title="The name in the map menu"></label>
+      <label>Width (tiles) <input id="nm-w" type="number" value="40"></label>
+      <label>Height (tiles) <input id="nm-h" type="number" value="40"></label>
+      <label>Ground <select id="nm-ground"></select></label>
+      <label>Hills <span class="nm-row"><input id="nm-hills" type="range" min="0" max="1" step="0.05" value="0.3"><span id="nm-hills-v">0.30</span></span></label>
+      <label>Seed <span class="nm-row"><input id="nm-seed" type="number" value="1" min="1"><button id="nm-dice" type="button" title="Another random seed">🎲</button></span></label>
+    </div>
+    <div class="nm-content-head">Start content</div>
+    <div id="nm-content" class="nm-content"></div>
+    <div id="nm-result" class="hint"></div>
+  </div>
+  <div class="dialog-foot"><span class="spacer"></span><button id="nm-cancel">Cancel</button><button id="nm-create" class="primary">Create map</button></div>
+</div></div>
 <div id="mods-dialog" class="dialog hidden"><div class="dialog-box">
   <div class="modal-head"><span>Combine two mods</span></div>
   <div class="dialog-body">
@@ -312,6 +331,7 @@
       <label class="wide">Website <input id="ex-website" maxlength="120" placeholder="https://…"></label>
     </div>
     <div class="prop-buttons"><button id="ex-mods" title="Check two exported mods for files both change, and merge them into a new mod">Combine two mods …</button></div>
+    <div id="ex-own" class="hint hidden"></div>
     <label class="check-line"><input type="checkbox" id="ex-zip" checked> Also make a zip for uploading (e.g. Nexus Mods), with an install README</label>
     <div class="ex-head">Check <button id="ex-recheck">Check again</button></div>
     <div id="ex-check"></div>
