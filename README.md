@@ -8,9 +8,12 @@ This repository and the download contain no game data.
 
 ## Download and start
 
-1. Download `D2R Level Editor (release).zip` from the
-   [releases](https://github.com/notenoughsp/d2r-level-editor/releases) and unpack it.
-2. Start `D2REditor.exe`. If the game is not found, it asks for the game folder once.
+1. From the [releases](https://github.com/notenoughsp/d2r-level-editor/releases) download either
+   - `D2R-Level-Editor-<version>.exe`: one file, start it. The first start unpacks the program
+     into `%LOCALAPPDATA%\D2R Level Editor` (your maps and settings are kept there in `data\`), or
+   - `D2R-Level-Editor-<version>.zip`: unpack it and start `D2REditor.exe` in the folder
+     (antivirus programs flag this one less often).
+2. If the game is not found, the editor asks for the game folder once.
 3. To play an exported mod you need [D2RLoader](https://d2rloader.net):
    `D2RLoader.exe -mod <ModName>`.
 
@@ -112,7 +115,7 @@ Windows, Visual Studio 2022 Build Tools (x64), Python 3.14 with numpy and Pillow
 | BitKnit decoder | clone [pybg3](https://github.com/eiz/pybg3) to `third_party/pybg3`, run `native\build.cmd` |
 | Plugins | D2RLoader plugin SDK headers in `third_party/PluginSDK/include` (or `D2RL_SDK`), run `plugin\build.cmd`, `plugin\build_harness.cmd` and `plugin\build_npc.cmd` |
 | Launcher | `launcher\build.cmd` |
-| Package | `python -I tools/build_app.py` (own copy) or `--release` (zip) |
+| Package | `python -I tools/build_app.py` (own copy) or `--release` (zip); `--single` also makes one exe |
 
 `start_editor.cmd` runs the editor from the source folder at http://127.0.0.1:8765/.
 `python -I -m unittest discover -s tests -v` runs the automatic tests (the game data tests are skipped
