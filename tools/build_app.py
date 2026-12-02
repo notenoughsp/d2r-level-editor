@@ -34,6 +34,9 @@ SKIP_LIB = {"site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensure
 # scripts and stray exes the editor never runs: mod sites (Nexus) quarantine archives with extra
 # executables and scripts, so the package carries only the exes it needs, legit
 SKIP_SUFFIXES = (".bat", ".cmd", ".ps1", ".sh")
+# our own side tests and dev scripts: nobody running the editor needs them, so they stay home
+DEV_TOOLS = {"bot_test.py", "npc_ingame_test.py", "icon_prototypes.py", "make_test_edit.py", "hexdump.py",
+             "summarize_listing.py", "showcase_map.py", "build_app.py"}
 PACKAGES = ["numpy", "numpy.libs", "PIL"]
 SKIP_DLLS = {"_tkinter.pyd", "tcl86t.dll", "tk86t.dll"}
 
@@ -71,7 +74,8 @@ def copy_app(dst):
     shutil.copy2(ROOT / "server.py", dst)
     shutil.copy2(ROOT / "README.md", dst)
     shutil.copy2(ROOT / "VERSION", dst)  # the updater compares it with the latest release
-    shutil.copytree(ROOT / "tools", dst / "tools", ignore=ignore_cache)
+    shutil.copytree(ROOT / "tools", dst / "tools",
+                    ignore=lambda d, n: ignore_cache(d, n) + [x for x in n if x in DEV_TOOLS])
     web = dst / "web"
     web.mkdir()
     for f in (ROOT / "web").iterdir():
