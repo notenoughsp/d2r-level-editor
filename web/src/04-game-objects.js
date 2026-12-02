@@ -185,13 +185,42 @@ async function deleteGameObject(i) {
   select([]);
 }
 
+// The game's maps put a floor model under a waypoint (stone ring, pillars), else it's hella easy to
+// miss. Per area of the map: the model and the middle of its bounds (the model is set so that the
+// middle sits on the waypoint's middle, 2 units past the object's spot, as in the game's maps).
+// The courtyard's own waypoint model has no texture in its material, so act 1 maps all use waypoint_clean01.
+const WAYPOINT_MODELS = [
+  ["act1/", "data/hd/env/model/act1/outdoors/act1_outdoors_props/waypoint_clean01.model", -7.55, -7.5],
+  ["act2/", "data/hd/env/model/act1/outdoors/act1_outdoors_props/waypoint_clean01.model", -7.55, -7.5],
+  ["act3/", "data/hd/env/model/act3/jungle/act3_jungle_waypoints/waypoint01.model", 0.75, 2.3],
+  ["act4/", "data/hd/env/model/act4/fort/act4_fort_waypoint/waypoint01.model", -0.3, 0.5],
+  ["", "data/hd/env/model/expansion/town/expansion_town_details/waypoint01.model", 0.15, -0.05],
+];
+async function addWaypointModel(ob) {
+  const area = (presetPath || "").replace("data/hd/env/preset/", "");
+  const [, model, cx, cz] = WAYPOINT_MODELS.find(([prefix]) => area.startsWith(prefix));
+  const x = ob.x * 2 + 2 - cx, z = ob.y * 2 + 2 - cz;
+  const ent = modelEntity(model, { x, y: groundHeight(x, z), z }, null, 1, "_waypoint");
+  doc.entities.push(ent);
+  await addObjectFor(ent);
+  markDirty();
+}
+
 async function addGameObject(at) {
   if (!gameObjects || !gameObjects.editable) return setStatus("This map has no editable game objects");
   const p = at || orbit.target;
   const objs = currentObjects();
-  objs.push({ type: +$("#add-obj-type").value, id: +$("#add-obj-id").value, x: Math.floor(p.x / 2), y: Math.floor(p.z / 2), flags: 0 });
+  const ob = { type: +$("#add-obj-type").value, id: +$("#add-obj-id").value, x: Math.floor(p.x / 2), y: Math.floor(p.z / 2), flags: 0 };
+  objs.push(ob);
   gameSel = null;
-  if (await sendGameObjects(objs, beginEdit())) selectGameObject(gameRoot.children[gameRoot.children.length - 1]);
+  const entry = beginEdit();  // the waypoint model goes into the same undo step
+  if (!(await sendGameObjects(objs, entry))) return;
+  const info = ob.type === 2 && gameObjects.catalog.obj.find((e) => e.id === ob.id);
+  if (info && /waypoint/i.test(info.name) && options.waypointModel !== false) {
+    await addWaypointModel(ob);
+    setStatus(`${info.name} placed, with a waypoint model under it (the option "Waypoint model" switches that off)`);
+  }
+  selectGameObject(gameRoot.children[gameRoot.children.length - 1]);
 }
 
 function fillAddObjectList() {

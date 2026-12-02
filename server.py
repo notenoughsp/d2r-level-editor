@@ -275,7 +275,31 @@ def rebuild_creatures(npcs, monsters):
 
 def npcs_payload():
     data = json.loads(NPC_FILE.read_text(encoding="utf-8")) if NPC_FILE.exists() else []
-    return {"npcs": data, "looks": npc_creator.looks(read_asset), "traders": npc_creator.TRADERS}
+    return {"npcs": data, "looks": npc_creator.looks(read_asset), "traders": npc_creator.TRADERS,
+            "goods_items": [{"code": b["code"], "name": b["name"]} for b in item_catalog()["bases"]],
+            "max_goods": npc_creator.MAX_GOODS}
+
+
+def clean_goods(name, raw):
+    """An NPC's own goods list: known base items, how many plain and how many magic copies."""
+    if not isinstance(raw, list):
+        return []
+    known = {b["code"]: b["name"] for b in item_catalog()["bases"]}
+    out, seen = [], set()
+    for g in raw[:npc_creator.MAX_GOODS]:
+        code = str((g or {}).get("code", "")).strip()
+        if not code:
+            continue
+        if code not in known:
+            raise ValueError(f"{name}: unknown item code {code}")
+        if code in seen:
+            raise ValueError(f"{name}: {known[code]} is in the goods list twice")
+        seen.add(code)
+        count = max(0, min(20, whole_number(g.get("count", 1), 1, f"{name}: number of {code}")))
+        magic = max(0, min(20, whole_number(g.get("magic", 0), 0, f"{name}: magic {code}")))
+        if count or magic:
+            out.append({"code": code, "count": count, "magic": magic})
+    return out
 
 
 def save_npcs(npcs):
@@ -309,10 +333,14 @@ def save_npcs(npcs):
                   if isinstance(st, dict) and str(st.get("text", "")).strip()]
         if stages:  # texts by quest stage (set by tools, not in the editor's NPC form)
             entry["stages"] = stages
+        goods = clean_goods(name, n.get("goods")) if role == "trade" else []
+        if goods:
+            entry["goods"] = goods
         clean.append(entry)
     for nid, n in old.items():  # NPCs that vanished from the list stay as removed placeholders
         if nid not in used:
             clean.append({**n, "removed": True})
+    npc_creator.own_goods_npc(clean)  # at most one own goods list (refused before anything is written)
     NPC_FILE.parent.mkdir(parents=True, exist_ok=True)
     NPC_FILE.write_text(json.dumps(clean, indent=2, ensure_ascii=False), encoding="utf-8")
     _, classes = rebuild_creatures(clean, load_monsters())
@@ -1385,6 +1413,74 @@ def own_maps_used():
     return bool(own_maps()) or OWN_MAPS_IDS.exists()
 
 
+# The Horadric Cube recipe that opens the yellow portal to the own maps. own_maps.py writes it into
+# cubemain.txt at export; the d2r-maps plugin knows the portal by its level, not by the recipe.
+OWN_MAPS_RECIPE = PROJECT.parent / "editor_state" / "own_maps_recipe.json"
+RECIPE_DEFAULT = [{"code": "isc", "qty": 1}]  # a Scroll of Identify alone
+CUBE_SLOTS = 12  # the cube is 3 x 4
+
+
+def cube_choices():
+    """What a recipe input can be: base items (code -> name) and item types ("any ring")."""
+    items = {b["code"]: b["name"] for b in item_catalog()["bases"]}
+    for r in _excel("itemtypes"):
+        if r.get("Code") and r.get("ItemType") and r["Code"] not in items:
+            items[r["Code"]] = "any " + r["ItemType"]
+    return items
+
+
+def recipe_text(inputs):
+    names = cube_choices()
+    return " + ".join((f"{i['qty']} × " if i["qty"] > 1 else "") + names.get(i["code"], i["code"]) for i in inputs)
+
+
+def own_maps_recipe():
+    try:
+        inputs = json.loads(OWN_MAPS_RECIPE.read_text(encoding="utf-8"))["inputs"]
+    except (OSError, ValueError, KeyError):
+        inputs = RECIPE_DEFAULT
+    return {"inputs": inputs, "text": recipe_text(inputs), "default": RECIPE_DEFAULT,
+            "choices": [{"code": k, "name": v} for k, v in sorted(cube_choices().items(), key=lambda kv: kv[1].lower())]}
+
+
+def save_own_maps_recipe(body):
+    """Check and store the recipe: known items, 1-7 kinds, at most 12 things in the cube, and not
+    the same inputs as a recipe the game has already (the game would take the first one)."""
+    if body.get("reset"):
+        OWN_MAPS_RECIPE.unlink(missing_ok=True)
+        return own_maps_recipe()
+    raw = body.get("inputs")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 7:
+        raise ValueError("A recipe needs 1 to 7 different things.")
+    known = cube_choices()
+    inputs, seen = [], set()
+    for i in raw:
+        code = str((i or {}).get("code", "")).strip()
+        if code not in known:
+            raise ValueError(f"Unknown item code: {code or '(empty)'}")
+        if code in seen:
+            raise ValueError(f"{known[code]} is listed twice; raise its number instead.")
+        seen.add(code)
+        inputs.append({"code": code, "qty": max(1, min(CUBE_SLOTS, whole_number(i.get("qty", 1), 1, "number")))})
+    if sum(i["qty"] for i in inputs) > CUBE_SLOTS:
+        raise ValueError(f"The cube holds at most {CUBE_SLOTS} things.")
+    mine = sorted((i["code"], i["qty"]) for i in inputs)
+    for r in _excel("cubemain"):
+        if r.get("enabled") != "1" or r.get("description", "").startswith("Own maps portal"):
+            continue
+        theirs = []
+        for k in range(1, 8):
+            v = r.get(f"input {k}", "").strip('"')
+            if v:
+                parts = v.split(",")
+                q = next((int(p[4:]) for p in parts[1:] if p.startswith("qty=") and p[4:].isdigit()), 1)
+                theirs.append((parts[0], q))
+        if sorted(theirs) == mine:
+            raise ValueError(f"The game already has a recipe with these things: {r.get('description', '')}")
+    write_atomic(OWN_MAPS_RECIPE, json.dumps({"inputs": inputs}, indent=1).encode())
+    return own_maps_recipe()
+
+
 def world_state():
     if not world_available():
         return {"available": False, "path": str(WORLD)}
@@ -1964,6 +2060,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.static(WEB / "node_modules" / "three" / u.path[len("/three/"):])
             elif u.path == "/api/newmap/options":
                 self.send(200, new_map_options())
+            elif u.path == "/api/ownmaps/recipe":
+                self.send(200, own_maps_recipe())
             elif u.path == "/api/presets":
                 self.send(200, list_presets())
             elif u.path == "/api/kits":
@@ -2241,6 +2339,12 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.body_json()
                 try:
                     self.send(200, loot_save(body["name"], body.get("fields", {}), bool(body.get("reset"))))
+                except ValueError as e:
+                    self.send(400, {"error": str(e)})
+            elif u.path == "/api/ownmaps/recipe":
+                body = self.body_json()
+                try:
+                    self.send(200, save_own_maps_recipe(body))
                 except ValueError as e:
                     self.send(400, {"error": str(e)})
             elif u.path == "/api/newmap":

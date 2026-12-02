@@ -3,7 +3,7 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
   for (const t of ["presets", "models", "objects", "npcs", "kits"]) $("#pane-" + t).classList.toggle("hidden", b.dataset.tab !== t);
   if (b.dataset.tab === "kits") loadKits();
-  if (b.dataset.tab === "npcs") { loadNpcs(); loadMonsters(); }
+  if (b.dataset.tab === "npcs") { loadNpcs(); setTimeout(loadMonsters); }  // later: at start-up the monster code is not loaded yet
 }));
 
 function setSpace(local) {
@@ -468,6 +468,9 @@ async function loadNpcs() {
   for (const [id, name] of Object.entries(npcData.looks)) look.append(new Option(`${id} (${name})`, id));
   trade.textContent = "";
   for (const [id, label] of Object.entries(npcData.traders)) trade.append(new Option(label, id));
+  const items = $("#npc-goods-items");
+  items.textContent = "";
+  for (const g of npcData.goods_items || []) items.append(new Option(g.name, g.code));
   renderNpcs();
 }
 function renderNpcs() {
@@ -492,10 +495,54 @@ function selectNpc(i) {
   $("#npc-trade").value = n.trade_like || "charsi";
   $("#npc-text").value = n.text || "";
   $("#npc-trade-row").classList.toggle("hidden", n.role !== "trade");
+  $("#npc-goods-box").classList.toggle("hidden", n.role !== "trade");
+  $("#npc-goods-box").open = !!(n.goods && n.goods.length);
   $("#npc-stages-box").open = !!(n.stages && n.stages.length);
+  renderGoods();
   renderStages();
   renderNpcs();
 }
+// an own goods list: rows of item code, plain copies, magic copies
+function renderGoods() {
+  const box = $("#npc-goods");
+  box.textContent = "";
+  const n = npcData.npcs[npcSel];
+  const names = Object.fromEntries((npcData.goods_items || []).map((g) => [g.code, g.name]));
+  if ((n.goods || []).length) {
+    const head = document.createElement("div");
+    head.className = "npc-goods-head";
+    head.innerHTML = '<span>Item</span><span class="n">plain</span><span class="n">magic</span><span class="x"></span>';
+    box.append(head);
+  }
+  (n.goods || []).forEach((g, k) => {
+    const row = document.createElement("div");
+    row.className = "row npc-goods-row";
+    const code = Object.assign(document.createElement("input"), { value: g.code, placeholder: "item code", title: "Item code (the list shows names)" });
+    code.setAttribute("list", "npc-goods-items");
+    const name = Object.assign(document.createElement("span"), { className: "goods-name" });
+    const show = () => (name.textContent = names[code.value.trim()] || (code.value.trim() ? "unknown item" : ""));
+    code.addEventListener("input", () => { g.code = code.value.trim(); show(); npcDirty = true; });
+    const count = Object.assign(document.createElement("input"), { type: "number", min: 0, max: 20, value: g.count ?? 1, title: "Plain copies" });
+    count.addEventListener("input", () => { g.count = +count.value || 0; npcDirty = true; });
+    const magic = Object.assign(document.createElement("input"), { type: "number", min: 0, max: 20, value: g.magic ?? 0, title: "Magic copies" });
+    magic.addEventListener("input", () => { g.magic = +magic.value || 0; npcDirty = true; });
+    const del = Object.assign(document.createElement("button"), { textContent: "✕", title: "Remove" });
+    del.addEventListener("click", () => { n.goods.splice(k, 1); npcDirty = true; renderGoods(); });
+    show();
+    row.append(code, name, count, magic, del);
+    box.append(row);
+  });
+  $("#npc-goods-count").textContent = n.goods && n.goods.length ? `${n.goods.length} item(s)` : "none";
+}
+$("#npc-goods-add").addEventListener("click", () => {
+  if (npcSel < 0) return;
+  const n = npcData.npcs[npcSel];
+  if ((n.goods || []).length >= (npcData.max_goods || 40)) return setStatus("The goods list is full.");
+  n.goods = n.goods || [];
+  n.goods.push({ code: "", count: 1, magic: 0 });
+  npcDirty = true;
+  renderGoods();
+});
 function renderStages() {
   const box = $("#npc-stages");
   box.textContent = "";
@@ -537,6 +584,7 @@ function formToNpc() {
   n.trade_like = $("#npc-trade").value;
   n.text = $("#npc-text").value;
   $("#npc-trade-row").classList.toggle("hidden", n.role !== "trade");
+  $("#npc-goods-box").classList.toggle("hidden", n.role !== "trade");
 }
 for (const id of ["#npc-name", "#npc-look", "#npc-role", "#npc-trade", "#npc-text"])
   $(id).addEventListener("input", () => { formToNpc(); renderNpcs(); });

@@ -30,13 +30,16 @@ OUT = pathlib.Path(ARGS[0]) if ARGS else ROOT / "dist" / ("D2R Level Editor (rel
 PY = pathlib.Path(sys.base_prefix)
 
 SKIP_LIB = {"site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "__pycache__",
-            "lib2to3", "pydoc_data"}
+            "lib2to3", "pydoc_data", "venv"}  # venv: its launcher exes and activate scripts, not needed
+# scripts and stray exes the editor never runs: mod sites (Nexus) quarantine archives with extra
+# executables and scripts, so the package carries only the exes it needs, legit
+SKIP_SUFFIXES = (".bat", ".cmd", ".ps1", ".sh")
 PACKAGES = ["numpy", "numpy.libs", "PIL"]
 SKIP_DLLS = {"_tkinter.pyd", "tcl86t.dll", "tk86t.dll"}
 
 
 def ignore_cache(_dir, names):
-    return [n for n in names if n == "__pycache__" or n.endswith(".pyc")]
+    return [n for n in names if n == "__pycache__" or n.endswith(".pyc") or n.lower().endswith(SKIP_SUFFIXES)]
 
 
 def copy_runtime(dst):
@@ -48,7 +51,7 @@ def copy_runtime(dst):
     lib = PY / "Lib"
     (dst / "Lib").mkdir()
     for f in lib.iterdir():
-        if f.name in SKIP_LIB:
+        if f.name in SKIP_LIB or f.name.lower().endswith(SKIP_SUFFIXES):
             continue
         if f.is_dir():
             shutil.copytree(f, dst / "Lib" / f.name, ignore=ignore_cache)
@@ -72,7 +75,7 @@ def copy_app(dst):
     web = dst / "web"
     web.mkdir()
     for f in (ROOT / "web").iterdir():
-        if f.suffix in (".html", ".css", ".js"):
+        if f.suffix in (".html", ".css", ".js", ".png"):
             shutil.copy2(f, web / f.name)
     # the editor script is kept in parts (web/src); the program gets them joined, as the dev server serves them
     parts = sorted((ROOT / "web" / "src").glob("*.js"))

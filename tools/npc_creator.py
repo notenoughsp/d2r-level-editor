@@ -4,6 +4,10 @@ Every NPC is a new row at the end of monstats.txt (its class id is the row numbe
 look of a chosen game NPC (its MonStatsEx and model code) and a role:
   - talk:  it only talks
   - trade: it trades with the goods and prices of a chosen town NPC (a copy of its npc.txt row)
+A trader can instead have an own goods list ("goods": [{code, count, magic}]): the game has one
+vendor slot no town NPC uses (Cain's columns in weapons/armor/misc.txt, vendor index 11 in the
+NPC record), so ONE new NPC can sell what the editor lists there; the plugin gives its record
+that vendor index (d2r-npc.ini "vendor=<class>,11").
 Both say their own text ("Talk" in the NPC menu) in the game's own speech window: the text is a
 new string in npcs.json and the plugin hands its id to the game's speech function.
 What an NPC does is fixed in the game code per class; the d2r-npc plugin (plugin/npc.cpp) gives
@@ -67,10 +71,65 @@ BANKS = ("", "base/")  # the game keeps two table sets: current (data/global/exc
 TABLES = ("monstats", "npc", "monpreset")
 
 
+OWN_GOODS_COLUMN, OWN_GOODS_VENDOR = "Cain", 11  # the free vendor slot (see the module text)
+ITEM_TABLES = ("weapons", "armor", "misc")
+MAX_GOODS = 40
+
+
+def own_goods_npc(npcs):
+    """The one trader with an own goods list, or None (more than one is refused when saving)."""
+    own = [n for n in npcs if not n.get("removed") and n.get("role") == "trade" and n.get("goods")]
+    if len(own) > 1:
+        raise ValueError("Only one NPC can have its own goods list (the game has one free trader slot): "
+                         + ", ".join(n["name"] for n in own))
+    return own[0] if own else None
+
+
+def write_goods(t, project, goods):
+    """The free vendor slot's columns in the item tables (both banks): the listed items, nothing else.
+    goods None: the columns go back to the game's values (a project copy made only for them goes)."""
+    want = {g["code"]: g for g in goods or []}
+    for bank in BANKS:
+        for name in ITEM_TABLES:
+            orig, nl = t.rows(bank + name, original=True)
+            path = project / f"data/global/excel/{bank}{name}.txt"
+            rows, _ = t.rows(bank + name) if path.exists() else (orig, nl)
+            col = {k: i for i, k in enumerate(rows[0])}
+            ocol = {k: i for i, k in enumerate(orig[0])}
+            keys = [f"{OWN_GOODS_COLUMN}{k}" for k in ("Min", "Max", "MagicMin", "MagicMax", "MagicLvl")]
+            if any(k not in col for k in keys):
+                continue
+            by_code = {r[ocol["code"]]: r for r in orig[1:] if len(r) > ocol["code"]}
+            changed = False
+            for r in rows[1:]:
+                if len(r) <= max(col[k] for k in keys) or len(r) <= col["code"]:
+                    continue
+                g = want.get(r[col["code"]])
+                if g:
+                    new = [str(g["count"]), str(g["count"]), str(g["magic"]), str(g["magic"]), str(g.get("magic_level", 0) or "")]
+                elif goods is None and r[col["code"]] in by_code:
+                    o = by_code[r[col["code"]]]
+                    new = [o[ocol[k]] if len(o) > ocol[k] else "" for k in keys]
+                else:
+                    new = ["", "", "", "", ""]
+                for k, v in zip(keys, new):
+                    if r[col[k]] != v:
+                        r[col[k]] = v
+                        changed = True
+            if not changed:
+                continue
+            if goods is None and rows == orig:
+                path.unlink(missing_ok=True)
+            else:
+                t.write(bank + name, rows, nl)
+
+
 def build(npcs, read_asset, project, monsters=()):
     """Write the NPC and own monster rows into the project's tables (both banks).
     Returns (ini lines, {id: class id}). Monsters come after the NPCs, so NPC class ids stay."""
     t = Tables(read_asset, project)
+    own = own_goods_npc(npcs)
+    write_goods(t, project, own["goods"] if own else None)
     result = None
     for bank in BANKS:
         ini, classes, strings, speech, tables = build_bank(t, bank, npcs, monsters)
@@ -112,6 +171,8 @@ def build(npcs, read_asset, project, monsters=()):
     # string ids: the game's speech function takes a 16-bit id, so the NPC strings get free ids
     # below 65536 (the same in both string folders)
     ini, classes, strings, speech = result
+    if own:
+        ini = ini + [f"vendor={classes[own['id']]},{OWN_GOODS_VENDOR}"]
     ids = dict(zip(strings, free_string_ids(read_asset, len(strings)))) if strings else {}
     ini = ini + [f"speech={cls},{ids[key]}" if isinstance(cls, int) else f"speech_stage={cls[0]},{cls[1]},{ids[key]}"
                  for cls, key in speech.items()]

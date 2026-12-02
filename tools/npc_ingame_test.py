@@ -6,7 +6,9 @@ The mod must be exported with the NPCs placed in the act 1 town. The script star
 the second monitor (test harness), asks the d2r-npc plugin for the positions of the new NPCs,
 teleports next to them and clicks them with the plugin's fake mouse (the real mouse is not
 used). Every check reads the plugin log (d2r-npc.log): the NPC menu opens, the NPC's own speech
-replaces the game's text, and a trader opens the trade window. Result: PASS/FAIL lines and
+replaces the game's text, and a trader opens the trade window. A trader with an own goods list
+(editor_state/npcs.json "goods", d2r-npc.ini vendor=) must have every listed item in its store
+(the plugin lists the store's item classes in its dump). Result: PASS/FAIL lines and
 assets/npc_test_report.txt.
 """
 import ctypes
@@ -48,7 +50,8 @@ def wait_log(pattern, since, limit=8.0):
 
 def check(name, ok, detail=""):
     results.append(f"{'PASS' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}")
-    print(results[-1], flush=True)
+    if results[-1].startswith("FAIL"):
+        print(results[-1], flush=True)  # only failures live; the summary comes at the end
     return ok
 
 
@@ -99,12 +102,13 @@ def key(vk):
     time.sleep(0.3)
 
 
+TALK_ONLY = 146  # cain1: the model of NPCs that only talk (npc_creator.TALK_BASE)
 TRADERS = {154, 148, 147, 178, 177, 199, 202, 253, 254, 255, 252, 257, 405, 511, 512, 513}
 
 
 def action(word):
     (PD / "d2r-npc-action.txt").write_text(word)
-    time.sleep(1.5)
+    time.sleep(0.6)  # the plugin polls every 0.1 s and runs it on the UI thread
 
 
 def close_all():
@@ -144,6 +148,45 @@ def positions():
     return (int(p.group(1)), int(p.group(2))), units
 
 
+def item_classes():
+    """Item class id -> code: the rows of weapons, armor and misc.txt in that order (the mod's tables)."""
+    codes = []
+    for name in ("weapons", "armor", "misc"):
+        lines = it.read_asset(f"data/global/excel/{name}.txt").decode("latin1").splitlines()
+        col = lines[0].split("\t").index("code")
+        for line in lines[1:]:
+            cells = line.split("\t")
+            if line.strip() and cells[0] != "Expansion":
+                codes.append(cells[col] if len(cells) > col else "")
+    return dict(enumerate(codes))
+
+
+def own_goods():
+    """The codes of the own goods list (the one NPC that has one), or an empty set."""
+    import json  # noqa: PLC0415
+    f = it.casc.DATA / "editor_state" / "npcs.json"
+    npcs = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    return {g["code"] for n in npcs if not n.get("removed") for g in n.get("goods", [])}
+
+
+def store_of(cls):
+    """Item codes in the store of an NPC (after its trade window was opened; the server fills the
+    store a moment after the window opens, so an empty store is asked again for a few seconds)."""
+    names = item_classes()
+    found = None
+    for _ in range(6):
+        start = len(log_text())
+        (PD / "d2r-npc-dump.txt").write_text("")
+        if not wait_log(rf"dump: store of class {cls}:", start, 5):
+            continue
+        m = re.search(rf"dump: store of class {cls}: \d+ items:([ \d]*)", log_text()[start:])
+        found = [names.get(int(c), f"#{c}") for c in m.group(1).split()]
+        if found:
+            break
+        time.sleep(1.5)
+    return found
+
+
 def screen_of(player, pos):
     dx, dy = pos[0] - player[0], pos[1] - player[1]
     return SCREEN_X + PER_X * (dx - dy), SCREEN_Y + PER_Y * (dx + dy)
@@ -153,6 +196,7 @@ def main():
     ini = (PD / "d2r-npc.ini").read_text()
     npcs = {int(a): int(b) for a, b in re.findall(r"npc=(\d+),(\d+)", ini)}
     speech = {int(a) for a in re.findall(r"speech=(\d+),", ini)}
+    vendor = {int(a) for a, _ in re.findall(r"vendor=(\d+),(\d+)", ini)}
     if "test_cursor=1" not in ini:
         (PD / "d2r-npc.ini").write_text(ini.rstrip() + "\ntest_cursor=1\n")
     LOG.unlink(missing_ok=True)
@@ -165,23 +209,55 @@ def main():
                 return check("game reached the town", False)
         check("game reached the town", True)
         player, units = positions()
-        found = {c: units[c] for c in npcs if c in units}
+        # NPCs not placed in the town map: the plugin spawns them next to the player (d2r-npc-spawn.txt)
+        for k, c in enumerate(c for c in npcs if c not in units):
+            (PD / "d2r-npc-spawn.txt").write_text(f"{c} {4 + 4 * k} {-3 + 3 * (k % 2)}")
+            for _ in range(10):
+                time.sleep(0.5)
+                if not (PD / "d2r-npc-spawn.txt").exists():
+                    break
+        for _ in range(10):
+            player, units = positions()
+            found = {c: units[c] for c in npcs if c in units}
+            if len(found) == len(npcs):
+                break
+            time.sleep(1)
         check("NPCs placed in the town", len(found) == len(npcs), f"{len(found)} of {len(npcs)} found")
         if not found:
             return
         first = next(iter(found.values()))
         (PD / "moves.txt").write_text(f"t {first[0] - 2} {first[1] + 5}\nw 600000\n")
         (PD / "moves.wait").unlink(missing_ok=True)
-        time.sleep(8)
+        time.sleep(5)  # the teleport next to the NPCs settles
         for cls, base in npcs.items():
             if cls not in found:
                 continue
             if not check(f"class {cls}: NPC menu opens on click", open_menu(cls)):
                 continue
             if base in TRADERS:
+                time.sleep(1)  # as a player: the server has to take the NPC talk first
                 mark = len(log_text())
                 action("trade")
                 check(f"class {cls}: trade window opens", wait_log(r"OpenPanel Vendor", mark, 6))
+                if cls in vendor:
+                    store, want = store_of(cls), own_goods()
+                    got = set(store or [])
+                    check(f"class {cls}: own goods in the store", store is not None and want <= got,
+                          f"{len(store or [])} items; missing {sorted(want - got) or 'none'}; others {sorted(got - want) or 'none'}")
+                close_all()
+                if not open_menu(cls):
+                    check(f"class {cls}: NPC menu opens again", False)
+                    continue
+            if base == TALK_ONLY:  # Trade in a talk-only NPC's menu crashed the game (2026-12-02)
+                mark = len(log_text())
+                action("trade")
+                time.sleep(1.5)
+                alive = proc.poll() is None
+                check(f"class {cls}: Trade does not open a store (talks only)",
+                      alive and not re.search(r"OpenPanel Vendor", log_text()[mark:]),
+                      "" if alive else "the game ended")
+                if not alive:
+                    return
                 close_all()
                 if not open_menu(cls):
                     check(f"class {cls}: NPC menu opens again", False)

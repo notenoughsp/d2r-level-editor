@@ -10,6 +10,7 @@
 //
 // Config d2r-npc.ini next to the DLL (written by the editor export):
 //   npc=<class>,<base class>        a new NPC and the town NPC whose behaviour it has
+//   vendor=<class>,<index>          its goods: the vendor slot (11: the editor's own goods list)
 //   speech=<class>,<string id>      what the NPC says (its own string in the mod's npcs.json)
 //   speech_stage=<class>,<stage>,<string id>  what it says from that quest stage on; the stage is
 //                                   read from d2r-quest-stage.txt (written by a quest plugin such as
@@ -27,11 +28,13 @@
 
 #include <array>
 #include <cstdarg>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -77,6 +80,7 @@ UpdateFn OrigUpdate = nullptr;
 std::uintptr_t Base = 0;
 GetServerUnitFn GetServerUnit = nullptr;
 UnitFn GetRoom = nullptr;
+UnitFn Inventory = nullptr, FirstItem = nullptr, NextItem = nullptr;  // 0x34A360, 0x388C10, 0x38ABA0 (as bot.cpp)
 CoordsFn GetCoords = nullptr;
 LevelIdFn LevelIdOf = nullptr;
 FindRoomFn FindRoom = nullptr;
@@ -88,6 +92,10 @@ const D2RL::PluginContext* Ctx = nullptr;
 std::map<int, std::uint16_t> Speech;  // class -> string id of what it says
 std::map<int, std::map<int, std::uint16_t>> StageSpeech;  // class -> quest stage -> string id
 std::map<int, int> BaseOf;                                 // new class -> town NPC class
+// new class -> vendor index of its goods (int at +0x18 of the NPC record: 0 Akara, 1 Gheed, 2 Charsi,
+// ..., 11 = Cain's columns in weapons/armor/misc.txt, which no town NPC sells: the editor's own goods
+// list goes there; -1 = no store)
+std::map<int, int> Vendor;
 std::map<int, std::array<std::uint8_t, NpcRecordSize>> Records;  // copies with the new class id
 int TestSpawn = -1;
 bool TestCursor = false;
@@ -123,6 +131,7 @@ void ReadConfig() {
         if (std::sscanf(line, "test_cursor=%d", &a) == 1) TestCursor = a != 0;
         if (std::sscanf(line, "test_update=%d", &a) == 1) TestUpdate = a != 0;
         if (std::sscanf(line, "speech=%d,%d", &a, &b) == 2) Speech[a] = static_cast<std::uint16_t>(b);
+        if (std::sscanf(line, "vendor=%d,%d", &a, &b) == 2) Vendor[a] = b;
         int c = 0;
         if (std::sscanf(line, "speech_stage=%d,%d,%d", &a, &b, &c) == 3) StageSpeech[a][b] = static_cast<std::uint16_t>(c);
     }
@@ -194,6 +203,15 @@ void __fastcall UpdateDetour(void* game) {
             const int cls = *reinterpret_cast<int*>(static_cast<std::uint8_t*>(u) + 0x04);
             const std::uint64_t c = GetCoords(u);
             Log("dump: monster guid %u class %d at %d,%d", g, cls, static_cast<int>(c & 0xFFFF), static_cast<int>((c >> 16) & 0xFFFF));
+            // a new NPC's store: the item classes in its inventory (filled when a player opened the trade)
+            if (BaseOf.count(cls) && Inventory && FirstItem && NextItem) {
+                std::string list;
+                int n = 0;
+                if (void* inv = Inventory(u))
+                    for (void* it = FirstItem(inv); it && n < 200; it = NextItem(it), ++n)
+                        list += " " + std::to_string(*reinterpret_cast<int*>(static_cast<std::uint8_t*>(it) + 0x04));
+                Log("dump: store of class %d: %d items:%s", cls, n, list.c_str());
+            }
         }
     }
     if (LastGuid && *reinterpret_cast<int*>(static_cast<std::uint8_t*>(game) + 0x170) == LastCheck) {
@@ -382,20 +400,146 @@ void __fastcall SpeakDetour(void* unit, std::uint16_t stringId, void* done) {
     OrigSpeak(unit, stringId, done);
 }
 
+// ---- the NPC menu (Talk, Trade, Gamble, ...) ----
+// The client keeps a fixed menu table: 0x30 entries of 0x48 bytes at [RVA 0x2A48830] (count at
+// 0x2A48838), each starting with the town NPC's class (short). FUN_140113990(unit) returns the entry
+// of the unit's class and entry 0 (Akara: Talk, Trade, ...) for any class it does not know. A new NPC
+// gets the entry of the town NPC it copies: one that only talks (Cain) has no Trade entry, a trader
+// gets the trader's own menu.
+constexpr std::uint32_t MenuIndexRva = 0x113990;
+// sub rsp,38h / test rcx,rcx / jne +8 / lea eax,[rcx-1]
+constexpr std::array<std::uint8_t, 12> MenuIndexBytes{0x48, 0x83, 0xEC, 0x38, 0x48, 0x85, 0xC9, 0x75, 0x08, 0x8D, 0x41, 0xFF};
+using MenuIndexFn = std::uint64_t(__fastcall*)(void* unit);
+MenuIndexFn OrigMenuIndex = nullptr;
+
+std::uint64_t __fastcall MenuIndexDetour(void* unit) {
+    if (unit) {
+        const int cls = *reinterpret_cast<int*>(static_cast<std::uint8_t*>(unit) + 4);  // unit class
+        const auto it = BaseOf.find(cls);
+        if (it != BaseOf.end()) {
+            const auto table = *reinterpret_cast<std::uint8_t**>(Base + 0x2A48830);
+            const auto count = *reinterpret_cast<std::uint64_t*>(Base + 0x2A48838);
+            for (std::uint64_t i = 0; table && i < count && i < 256; ++i)
+                if (*reinterpret_cast<std::int16_t*>(table + i * 0x48) == it->second) {
+                    static std::set<int> logged;
+                    if (logged.insert(cls).second) Log("menu: NPC class %d gets the menu of town NPC %d (entry %llu)", cls, it->second, i);
+                    return i;
+                }
+        }
+    }
+    return OrigMenuIndex(unit);
+}
+
+// ---- Trade in the menu of an NPC that only talks ----
+// The client shows its default menu (Talk, Trade, Cancel) for every new NPC. An NPC that only talks
+// behaves like Cain (cain1, class 146, no store): Trade asked the server for a store it does not have,
+// and the game crashed in the item prices (Items.cpp, RVA 0x370501; seen 2026-12-02 with an act VI
+// NPC). The menu's Trade entry (0x112C80) therefore does nothing for those NPCs.
+constexpr int TalkOnlyBase = 146;  // cain1: tools/npc_creator.py TALK_BASE
+constexpr std::uint32_t MenuTradeRva = 0x112C80;
+// push rbx / sub rsp,20h / mov rcx,[rip+...]
+constexpr std::array<std::uint8_t, 9> MenuTradeBytes{0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x0D};
+using MenuTradeFn = std::uint32_t(__fastcall*)();
+MenuTradeFn OrigMenuTrade = nullptr;
+
+std::uint32_t __fastcall MenuTradeDetour() {
+    const int cls = *reinterpret_cast<int*>(Base + TalkClassRva);
+    const auto it = BaseOf.find(cls);
+    if (it != BaseOf.end() && it->second == TalkOnlyBase) {
+        Log("trade: NPC class %d only talks, Trade in its menu does nothing", cls);
+        return 1;
+    }
+    return OrigMenuTrade();
+}
+
+// The store window itself also asks for the store (VendorPanel.cpp through 0x10F520), so the request
+// is dropped where the client sends it: packet 0x38 (NPC menu), mode 2 (store), for those NPCs.
+constexpr std::uint32_t SendPacketRva = 0xEC730;  // (packet id, a, b): 9-byte client gameplay packet
+// sub rsp,48h / mov rax,[rip+...]
+constexpr std::array<std::uint8_t, 7> SendPacketBytes{0x48, 0x83, 0xEC, 0x48, 0x48, 0x8B, 0x05};
+using SendPacketFn = void(__fastcall*)(std::uint8_t id, std::uint32_t a, std::uint32_t b);
+SendPacketFn OrigSendPacket = nullptr;
+
+void __fastcall SendPacketDetour(std::uint8_t id, std::uint32_t a, std::uint32_t b) {
+    if (id == 0x38 && TestCursor) Log("packet 0x38 (NPC menu): mode %u unit %u", a, b);  // tests: was the store asked for?
+    if (id == 0x38 && a == 2) {
+        const int cls = *reinterpret_cast<int*>(Base + TalkClassRva);
+        const auto it = BaseOf.find(cls);
+        if (it != BaseOf.end() && it->second == TalkOnlyBase) {
+            Log("trade: NPC class %d only talks, its store is not asked for", cls);
+            return;
+        }
+    }
+    OrigSendPacket(id, a, b);
+}
+
 // ---- test actions (test_cursor=1): d2r-npc-action.txt "talk", "gossip" or "trade" runs that
 // entry of the open NPC menu; the result shows in the log.
 const D2RL::ThreadServiceV1* Threads = nullptr;
 using MenuActionFn = std::uint64_t(__fastcall*)();
 
 // Menu entries of the open NPC menu: Talk (0x1161E0, opens the talk list and selects the NPC's
-// menu record), Gossip (0x113340), Trade (0x112C80, asks the server for the store: packet 0x38 mode 2).
+// menu record), Gossip (0x113340), Trade: the menu entry "trade" (0x112F30, see ClickMenuEntry).
 std::string PendingAction;
+
+// A menu entry's inline name against the wanted action: "trade" also takes the smiths' trade and
+// repair entry ("trade" or "repair" in the name), "gamble" the gambling entry.
+bool EntryMatches(const char* label, const char* want) {
+    char low[17]{};
+    for (int k = 0; k < 16 && label[k]; ++k) low[k] = static_cast<char>(std::tolower(static_cast<unsigned char>(label[k])));
+    if (std::strcmp(want, "trade") == 0) return std::strstr(low, "trade") || std::strstr(low, "repair");
+    return std::strstr(low, want) != nullptr;
+}
+
+// Choosing an entry of the open NPC menu as a click does (NpcDialogPanel.cpp, 0x2BB030 on
+// "DialogMessage:ListItemClicked"): the menu's option list (0x2B9E90 with its hash, count at +0x1C;
+// 0x90-byte entries from +0x20: the entry's name inline at +0x30 ("talk", "trade", "cancel", entry 0
+// is the NPC's name), its callback at +0x90), the chosen index stored in the UI data (0x109A30), the
+// callback, then the panel's "handled" step (0x843FC0). The Trade entry's callback is 0x112F30; the
+// older 0x112C80 opened the store window without goods (seen 2026-12-02).
+bool ClickMenuEntry(const char* name) {
+    using UiFn = void*(__fastcall*)();
+    using FindFn = std::uint8_t*(__fastcall*)(void* ui, std::uint64_t hash);
+    using SetFn = void(__fastcall*)(void* ui, std::uint64_t key, void* value);
+    using EntryFn = std::uint64_t(__fastcall*)(std::uint64_t);
+    void* ui = reinterpret_cast<UiFn>(Base + 0x8461C0)();
+    std::uint8_t* list = ui ? reinterpret_cast<FindFn>(Base + 0x2B9E90)(ui, 0x825996a80be4b12eULL) : nullptr;
+    if (!list) {
+        Log("test action: no NPC menu list");
+        return false;
+    }
+    const int count = *reinterpret_cast<int*>(list + 0x1C);
+    for (int i = 0; i < count && i < 16; ++i) {
+        std::uint8_t* entry = list + 0x20 + static_cast<std::size_t>(i) * 0x90;
+        char label[17]{};
+        std::memcpy(label, entry + 0x10, 16);
+        if (!EntryMatches(label, name)) continue;
+        const auto fn = *reinterpret_cast<EntryFn*>(entry + 0x90);
+        if (!fn) break;
+        std::uint64_t index = static_cast<std::uint32_t>(i);
+        reinterpret_cast<SetFn>(Base + 0x109A30)(ui, 0xa3e4b0a1ad824bd4ULL, &index);
+        Log("test action: menu entry %d (%s) chosen like a click, callback %llx", i, label,
+            static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(fn) - Base));
+        fn(0);
+        reinterpret_cast<void(__fastcall*)()>(Base + 0x843FC0)();
+        return true;
+    }
+    std::string names;
+    for (int i = 0; i < count && i < 16; ++i) {
+        char label[17]{};
+        std::memcpy(label, list + 0x20 + static_cast<std::size_t>(i) * 0x90 + 0x10, 16);
+        names += std::string(" ") + label;
+    }
+    Log("test action: the open menu has no %s entry; entries:%s", name, names.c_str());
+    return false;
+}
+
 void __cdecl RunAction(const D2RL::PluginContext*, void*) noexcept {
     const int cls = *reinterpret_cast<int*>(Base + TalkClassRva);
     Log("test action: %s with npc class %d", PendingAction.c_str(), cls);
     if (PendingAction == "talk") reinterpret_cast<MenuActionFn>(Base + 0x1161E0)();
     else if (PendingAction == "gossip") reinterpret_cast<MenuActionFn>(Base + 0x113340)();
-    else if (PendingAction == "trade") reinterpret_cast<MenuActionFn>(Base + 0x112C80)();
+    else if (PendingAction == "trade" || PendingAction == "gamble") ClickMenuEntry(PendingAction.c_str());
 }
 
 DWORD WINAPI PollThread(LPVOID) {
@@ -452,6 +596,9 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
     NpcTable = reinterpret_cast<std::uint8_t*>(base + NpcTableRva);
     GetServerUnit = reinterpret_cast<GetServerUnitFn>(base + 0x48FE80);
     GetRoom = reinterpret_cast<UnitFn>(base + 0x34B440);
+    Inventory = reinterpret_cast<UnitFn>(base + 0x34A360);
+    FirstItem = reinterpret_cast<UnitFn>(base + 0x388C10);
+    NextItem = reinterpret_cast<UnitFn>(base + 0x38ABA0);
     GetCoords = reinterpret_cast<CoordsFn>(base + 0x34A110);
     LevelIdOf = reinterpret_cast<LevelIdFn>(base + 0x2EFC10);
     FindRoom = reinterpret_cast<FindRoomFn>(base + 0x38DFB0);
@@ -465,6 +612,10 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
         auto& copy = Records[cls];
         std::memcpy(copy.data(), r, NpcRecordSize);
         *reinterpret_cast<std::int16_t*>(copy.data()) = static_cast<std::int16_t>(cls);
+        if (const auto v = Vendor.find(cls); v != Vendor.end()) {
+            *reinterpret_cast<std::int32_t*>(copy.data() + 0x18) = v->second;
+            Log("npc %d: own goods (vendor slot %d)", cls, v->second);
+        }
     }
     bool ok = context->InstallInlineHook(D2RL::MakeInlineHook(
         GetRecordRva, GetRecordBytes.data(), static_cast<std::uint32_t>(GetRecordBytes.size()),
@@ -475,6 +626,15 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
     const bool m = (Speech.empty() && StageSpeech.empty()) || context->InstallInlineHook(D2RL::MakeInlineHook(
         SpeakRva, SpeakBytes.data(), static_cast<std::uint32_t>(SpeakBytes.size()),
         reinterpret_cast<void*>(&SpeakDetour), reinterpret_cast<void**>(&OrigSpeak)));
+    const bool mi = context->InstallInlineHook(D2RL::MakeInlineHook(
+        MenuIndexRva, MenuIndexBytes.data(), static_cast<std::uint32_t>(MenuIndexBytes.size()),
+        reinterpret_cast<void*>(&MenuIndexDetour), reinterpret_cast<void**>(&OrigMenuIndex)));
+    const bool t = context->InstallInlineHook(D2RL::MakeInlineHook(
+        MenuTradeRva, MenuTradeBytes.data(), static_cast<std::uint32_t>(MenuTradeBytes.size()),
+        reinterpret_cast<void*>(&MenuTradeDetour), reinterpret_cast<void**>(&OrigMenuTrade)));
+    const bool t2 = context->InstallInlineHook(D2RL::MakeInlineHook(
+        SendPacketRva, SendPacketBytes.data(), static_cast<std::uint32_t>(SendPacketBytes.size()),
+        reinterpret_cast<void*>(&SendPacketDetour), reinterpret_cast<void**>(&OrigSendPacket)));
     bool u = true;
     // the per-frame hook only for test spawns: other plugins (d2r-world) hook the same function, and
     // the test actions of test_cursor are polled from a thread instead
@@ -500,8 +660,8 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
     }
     for (const auto& [cls, from] : BaseOf)
         Log("config: NPC class %d behaves like %d%s", cls, from, Speech.count(cls) ? ", has own speech" : "");
-    Log("loaded: %zu NPCs, %zu with own speech; hooks record %d stock %d speech %d update %d", Records.size(),
-        Speech.size(), ok, s, m, u);
+    Log("loaded: %zu NPCs, %zu with own speech; hooks record %d stock %d speech %d update %d trade %d store %d menu %d", Records.size(),
+        Speech.size(), ok, s, m, u, t, t2, mi);
     return ok && s;
 }
 

@@ -4,7 +4,7 @@ const OPTION_DEFAULTS = {
   autosave: 60, undoSteps: 100, labels: true, labelScale: 0.6, hoverInfo: true, previewSpin: true, statusFade: 8,
   confirmDelete: 20, dupOffset: 2, minimapSize: 220, renderScale: 100, selColor: "#ffd400", bg: "", checkUpdates: true,
   maxListEntries: 1500, tooltips: true, thumbs: true, effects: true, stamps: true, animations: true, figures: true, figureScale: 1, walkPaths: true, reopen: true, zoomToCursor: true,
-  hoverBox: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
+  hoverBox: true, waypointModel: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
 };
 let options = { ...OPTION_DEFAULTS, ...stored("options", {}) };
 if (!options.v2) { options.damping = false; options.v2 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smoothing off since 0.5.1
@@ -47,6 +47,7 @@ const OPTION_FORM = [
     ["gizmoSize", "Size of the move/rotate handles (+ and - keys)", "number", 0.3, 3, 0.1],
     ["dupOffset", "Offset of duplicates (units)", "number", 0, 50, 0.5],
     ["confirmDelete", "Ask before deleting more than (objects, 0 = never)", "number", 0, 10000, 1],
+    ["waypointModel", "Put a waypoint model under a waypoint you add", "check"],
   ]],
   ["Game objects and labels", [
     ["labels", "Show names over game objects", "check"],
@@ -504,9 +505,54 @@ async function newMap() {
     }
   }
   $("#nm-result").textContent = "";
+  $("#nm-recipe-box").classList.add("hidden");
+  loadRecipe();
   $("#newmap-dialog").classList.remove("hidden");
   $("#nm-name").focus();
 }
+// the cube recipe of the yellow portal to the own maps
+let cubeRecipe = null;
+async function loadRecipe() {
+  cubeRecipe = await (await fetch(api("ownmaps/recipe"))).json();
+  $("#nm-recipe-text").textContent = cubeRecipe.text;
+  const list = $("#cube-items");
+  if (!list.options.length) for (const c of cubeRecipe.choices) list.append(new Option(c.name, c.code));
+}
+function recipeRow(code = "", qty = 1) {
+  const names = Object.fromEntries(cubeRecipe.choices.map((c) => [c.code, c.name]));
+  const row = document.createElement("div");
+  row.className = "nm-row nm-recipe-row";
+  row.innerHTML = `<input class="rc-code" list="cube-items" placeholder="item code, e.g. isc" title="Item code or item type (the list shows names)">
+    <span class="rc-name"></span><input class="rc-qty" type="number" min="1" max="12" title="How many"><button type="button" title="Remove">✕</button>`;
+  const [codeIn, nameEl, qtyIn, del] = row.children;
+  codeIn.value = code;
+  qtyIn.value = qty;
+  const show = () => (nameEl.textContent = names[codeIn.value.trim()] || (codeIn.value.trim() ? "unknown item" : ""));
+  codeIn.addEventListener("input", show);
+  del.addEventListener("click", () => row.remove());
+  show();
+  $("#nm-recipe-rows").append(row);
+}
+$("#nm-recipe-edit").addEventListener("click", () => {
+  const box = $("#nm-recipe-box");
+  box.classList.toggle("hidden");
+  if (box.classList.contains("hidden")) return;
+  $("#nm-recipe-rows").innerHTML = "";
+  $("#nm-recipe-msg").textContent = "";
+  for (const i of cubeRecipe.inputs) recipeRow(i.code, i.qty);
+});
+$("#nm-recipe-add").addEventListener("click", () => recipeRow());
+async function saveRecipe(body) {
+  const r = await postJSON("ownmaps/recipe", {}, body);
+  if (!r.ok) return ($("#nm-recipe-msg").textContent = r.data.error);
+  cubeRecipe = { ...cubeRecipe, ...r.data };
+  $("#nm-recipe-text").textContent = cubeRecipe.text;
+  $("#nm-recipe-box").classList.add("hidden");
+  setStatus(`Cube recipe of the own maps portal: ${cubeRecipe.text} (in the game after the next export).`);
+}
+$("#nm-recipe-save").addEventListener("click", () =>
+  saveRecipe({ inputs: [...$("#nm-recipe-rows").children].map((row) => ({ code: row.querySelector(".rc-code").value.trim(), qty: Number(row.querySelector(".rc-qty").value) || 1 })) }));
+$("#nm-recipe-default").addEventListener("click", () => saveRecipe({ reset: true }));
 $("#nm-hills").addEventListener("input", () => ($("#nm-hills-v").textContent = Number($("#nm-hills").value).toFixed(2)));
 $("#nm-dice").addEventListener("click", () => ($("#nm-seed").value = 1 + Math.floor(Math.random() * 99999)));
 $("#nm-title").addEventListener("input", () => {

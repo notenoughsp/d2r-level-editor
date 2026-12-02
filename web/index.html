@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>D2R Level Editor</title>
-<link rel="stylesheet" href="/web/editor.css?v=62">
+<link rel="icon" href="/web/favicon.png">
+<link rel="stylesheet" href="/web/editor.css?v=66">
 <script type="importmap">
 { "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
 </script>
@@ -130,7 +131,14 @@
         <label>Name <input id="npc-name" maxlength="40"></label>
         <label>Look <select id="npc-look"></select></label>
         <label>Role <select id="npc-role"><option value="talk">Talks</option><option value="trade">Trades</option></select></label>
-        <label id="npc-trade-row">Goods of <select id="npc-trade"></select></label>
+        <label id="npc-trade-row">Menu and goods like <select id="npc-trade"></select></label>
+        <details id="npc-goods-box" class="hidden"><summary>Own goods list (<span id="npc-goods-count">none</span>)</summary>
+          <div class="hint">What this NPC sells instead of the town NPC's goods: number of plain and of magic copies.
+            Only one NPC can have an own list (the game has one free trader slot). Empty list: the town NPC's goods.</div>
+          <div id="npc-goods"></div>
+          <button id="npc-goods-add" type="button">+ Item</button>
+          <datalist id="npc-goods-items"></datalist>
+        </details>
         <label>Text (up to 6 lines, shown when the player talks to the NPC)<textarea id="npc-text" rows="6"></textarea></label>
         <details id="npc-stages-box"><summary>Texts by quest stage</summary>
           <div class="hint">For quest mods (World Waypoints quests): from the given quest stage on, the NPC says this text instead.</div>
@@ -290,6 +298,15 @@
     </div>
     <div class="nm-content-head">Start content</div>
     <div id="nm-content" class="nm-content"></div>
+    <div class="nm-content-head">Portal to the own maps</div>
+    <div class="nm-recipe"><span title="Put this alone into the Horadric Cube and transmute: a yellow portal opens to the own maps">Cube recipe: <b id="nm-recipe-text"></b></span><button id="nm-recipe-edit" type="button">Change …</button></div>
+    <div id="nm-recipe-box" class="nm-recipe-box hidden">
+      <div class="hint">What goes into the Horadric Cube (nothing else with it). The change comes into the game with the next export.</div>
+      <div id="nm-recipe-rows"></div>
+      <div class="nm-row"><button id="nm-recipe-add" type="button">+ Item</button><span class="spacer"></span><button id="nm-recipe-default" type="button">Default (Scroll of Identify)</button><button id="nm-recipe-save" type="button" class="primary">Save recipe</button></div>
+      <div id="nm-recipe-msg" class="hint"></div>
+    </div>
+    <datalist id="cube-items"></datalist>
     <div id="nm-result" class="hint"></div>
   </div>
   <div class="dialog-foot"><span class="spacer"></span><button id="nm-cancel">Cancel</button><button id="nm-create" class="primary">Create map</button></div>

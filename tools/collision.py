@@ -123,7 +123,12 @@ def apply_ops(ds1, ops):
         n = ty * ds1.width + tx
         if mode in BLOCK_SUB:
             layer = layer if layer is not None else blocking_floor_layer(ds1)
-            ds1.layers[("floor", layer)][n] = encode_cell(BLOCK_MAIN, BLOCK_SUB[mode])
+            # keep the cell's own low byte (prop1, e.g. 0xC2 of a new map's ground): blocking tiles
+            # with prop1 1 next to each other crashed the game when it set up a room's collision
+            # (Collisn.cpp, act VI town, 2026-12-02); with the ground's byte the same tiles work
+            old = ds1.layers[("floor", layer)][n]
+            prop1 = (old & 0xFF) or 1
+            ds1.layers[("floor", layer)][n] = encode_cell(BLOCK_MAIN, BLOCK_SUB[mode], prop1)
         elif mode == "clear":
             for i in range(ds1.wall_layers):
                 ds1.layers[("wall", i)][n] = 0

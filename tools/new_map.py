@@ -228,6 +228,47 @@ CONTENT = {
 }
 
 
+# The game's maps put a floor model under a waypoint (yo, without it the waypoint is hella easy to
+# miss). Per area: the model and the middle of its bounds; the model goes so that this middle sits on
+# the waypoint's middle, 2 units past the object's spot (as in the game's maps). Same table as the
+# editor's WAYPOINT_MODELS (web/src/04-game-objects.js). The courtyard's own waypoint model
+# (act1_courtyard_props/waypoint01) is left out: its material has no texture (it stayed grey).
+WAYPOINT_MODELS = [
+    ("act1/", "data/hd/env/model/act1/outdoors/act1_outdoors_props/waypoint_clean01.model", -7.55, -7.5),
+    ("act2/", "data/hd/env/model/act1/outdoors/act1_outdoors_props/waypoint_clean01.model", -7.55, -7.5),
+    ("act3/", "data/hd/env/model/act3/jungle/act3_jungle_waypoints/waypoint01.model", 0.75, 2.3),
+    ("act4/", "data/hd/env/model/act4/fort/act4_fort_waypoint/waypoint01.model", -0.3, 0.5),
+    ("", "data/hd/env/model/expansion/town/expansion_town_details/waypoint01.model", 0.15, -0.05),
+]
+
+
+def waypoint_entity(map_path, sub_x, sub_y, eid, y=0.0):
+    """An HD model entity for the waypoint floor model of an object at subtile (sub_x, sub_y)."""
+    area = map_path.replace("data/hd/env/preset/", "")
+    _, model, cx, cz = next(w for w in WAYPOINT_MODELS if area.startswith(w[0]))
+    name = f"waypoint_floor_{eid}"
+    return {"type": "Entity", "name": name, "id": eid, "components": [
+        {"type": "TransformDefinitionComponent", "name": name + "_TransformDefinitionComponent",
+         "position": {"x": round(sub_x * 2 + 2 - cx, 2), "y": y, "z": round(sub_y * 2 + 2 - cz, 2)},
+         "orientation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}, "scale": {"x": 1.0, "y": 1.0, "z": 1.0},
+         "inheritOnlyPosition": False},
+        {"type": "ModelDefinitionComponent", "name": name + "_ModelDefinitionComponent", "filename": model,
+         "visibleLayers": 1, "lightMask": 19, "shadowMask": 3, "ghostShadows": False, "floorModel": False,
+         "terrainBlendEnableYUpBlend": False, "terrainBlendMode": 1}]}
+
+
+def add_waypoint_models(doc, map_path, spots):
+    """Waypoint floor models into a preset doc for the waypoints at the given subtiles."""
+    eid = max([e["id"] for e in doc.get("entities", [])] + [1000]) + 1
+    for k, (x, y) in enumerate(spots):
+        ent = waypoint_entity(map_path, x, y, eid + k)
+        doc.setdefault("entities", []).append(ent)
+        deps = doc.setdefault("dependencies", {}).setdefault("models", [])
+        path = ent["components"][1]["filename"]
+        if {"path": path} not in deps:
+            deps.append({"path": path})
+
+
 def content_objects(keys, ds1_w, ds1_h):
     """DS1 objects ({type, id, x, y}) of the chosen start content, around the middle of the map."""
     cx, cy = ds1_w * 5 // 2, ds1_h * 5 // 2
@@ -288,12 +329,13 @@ def build(read_asset, write, read_current, map_path, width, height, hills=0.0, s
     write(f"{base}/terrain_lod0.model", model)
     write(physics_path, read_asset(f"{TERRAIN_TEMPLATE}.physics"))
     doc = new_preset(json.loads(read_asset(template_preset)), name, terrain_path, physics_path, biome)
+    if objects is None:
+        objects = content_objects(["waypoint"], width + 1, height + 1)
+    add_waypoint_models(doc, map_path, [(o["x"], o["y"]) for o in objects if o.get("type") == 2 and o.get("id") == WAYPOINT_ACT5])
     write(map_path, json.dumps(doc, indent=1).encode("utf-8"))
     ds1_path = base.replace("data/hd/env/preset/", "data/global/tiles/") + ".ds1"
-    # a waypoint in the middle unless other objects are given: a warp (waypoint or level travel) needs
-    # a place to arrive at, and every new map gets its own waypoint
-    if objects is None:
-        objects = content_objects(["waypoint"], dw, dh)
+    # a waypoint in the middle unless other objects are given (set above, before the preset): a warp
+    # (waypoint or level travel) needs a place to arrive at, and every new map gets its own waypoint
     # the floor: walkable in the tile files the game uses (those of the level's type, else the DS1's)
     import collision  # noqa: PLC0415
     template = read_asset(template_ds1)

@@ -346,3 +346,18 @@ label.snap-off { color: #e08a4a; }
 .splitter .fold-btn { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 16px; height: 34px; padding: 0;
   font-size: 13px; line-height: 1; border: 1px solid #4a4030; border-radius: 3px; background: #24201a; color: #c7a35a; z-index: 7; cursor: pointer; }
 .splitter .fold-btn:hover { background: #3a3122; color: #e2c27a; }
+
+.nm-recipe { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0; }
+.nm-recipe-box { border: 1px solid var(--line, #3a3128); padding: 6px 8px; margin: 4px 0; }
+.nm-recipe-row { margin: 3px 0; }
+.nm-recipe-row .rc-code { width: 9em; }
+.nm-recipe-row .rc-name { flex: 1; opacity: .8; }
+.nm-recipe-row .rc-qty { width: 4em; }
+
+.npc-goods-row, .npc-goods-head { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 2px 0; }
+#npc-goods .npc-goods-row input:first-child, .npc-goods-head span:first-child { flex: 1; min-width: 4em; width: auto; }
+#npc-goods .npc-goods-row input[type=number], .npc-goods-head span.n { width: 3.5em; flex: none; }
+#npc-goods .npc-goods-row button { flex: none; width: auto; }
+.npc-goods-head span.x { width: 1.8em; }
+.npc-goods-head { opacity: .7; font-size: 90%; }
+.npc-goods-row .goods-name { order: 9; flex-basis: 100%; opacity: .75; font-size: 90%; margin: -2px 0 3px 2px; }

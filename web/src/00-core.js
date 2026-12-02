@@ -63,6 +63,7 @@ camera.position.set(0, 120, 120);
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
 orbit.enableDamping = false;  // no mouse smoothing (can be switched on in the options)
+orbit.screenSpacePanning = false;  // panning moves over the ground (x/z), never up or down
 
 const grid = new THREE.GridHelper(1000, 200, 0x3a3326, 0x221f19);
 grid.position.y = -0.05; // below the terrain to avoid z-fighting

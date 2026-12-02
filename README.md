@@ -8,11 +8,8 @@ This repository and the download contain no game data.
 
 ## Download and start
 
-1. From the [releases](https://github.com/notenoughsp/d2r-level-editor/releases) download either
-   - `D2R-Level-Editor-<version>.exe`: one file, start it. The first start unpacks the program
-     into `%LOCALAPPDATA%\D2R Level Editor` (your maps and settings are kept there in `data\`), or
-   - `D2R-Level-Editor-<version>.zip`: unpack it and start `D2REditor.exe` in the folder
-     (antivirus programs flag this one less often).
+1. From the [releases](https://github.com/notenoughsp/d2r-level-editor/releases) download
+   `D2R-Level-Editor-<version>.zip`, unpack it and start `D2REditor.exe` in the folder.
 2. If the game is not found, the editor asks for the game folder once.
 3. To play an exported mod you need [D2RLoader](https://d2rloader.net):
    `D2RLoader.exe -mod <ModName>`.
@@ -29,7 +26,7 @@ The editor is in English.
 | **Edit** | Select, move, rotate, scale, duplicate, copy and paste (also into other maps), snap to a grid, drop to the ground, random rotation, copies in a row (fences, torches), align and space several objects, replace models with another model, select all objects with the same model, keep moved objects on the ground, hide objects while you work. Undo and redo. |
 | **Game objects** | NPCs, monster spawns, chests, waypoints, torches: move, change, delete or add them. |
 | **Collision** | See where the player can walk and paint tiles blocked or free. "Collision under object" blocks the tiles under a model and moves along with it. |
-| **NPCs** | Make new NPCs (tab "NPCs"): a name, the look of a game NPC, and a role. A *talking* NPC says your text in the game's own speech window; a *trader* also opens the game's trade window with the goods of a town NPC you choose. Place them like other NPCs and export. For quest mods an NPC can get other texts from a quest stage on. |
+| **NPCs** | Make new NPCs (tab "NPCs"): a name, the look of a game NPC, and a role. A *talking* NPC says your text in the game's own speech window; a *trader* also opens the game's trade window with the goods of a town NPC you choose, or with an own goods list (items, plain and magic copies; one NPC per mod, the game has one free trader slot). Place them like other NPCs and export. For quest mods an NPC can get other texts from a quest stage on. |
 | **New textures** | "Recolour the model" (tab Models) makes a copy of a game model with a new colour, a tiling material (e.g. CC0) or a picture of your own as texture, e.g. a gold statue (see [docs](docs/technical.md#new-textures-on-game-models)). |
 | **Own 3D models** | "Import a 3D model" (tab Models) turns an OBJ or glTF mesh (e.g. a free CC0 model) into a game model with your texture (see [docs](docs/technical.md#own-3d-models)). Imported and recoloured models are listed under "Own models". |
 | **Layout tools** | Mirror a selection, copies in a circle or arc, a ruler (M), a scatter brush, groups of objects per map (Ctrl+G), building kits that work in every map and project. |
@@ -115,7 +112,7 @@ Windows, Visual Studio 2022 Build Tools (x64), Python 3.14 with numpy and Pillow
 | BitKnit decoder | clone [pybg3](https://github.com/eiz/pybg3) to `third_party/pybg3`, run `native\build.cmd` |
 | Plugins | D2RLoader plugin SDK headers in `third_party/PluginSDK/include` (or `D2RL_SDK`), run `plugin\build.cmd`, `plugin\build_harness.cmd` and `plugin\build_npc.cmd` |
 | Launcher | `launcher\build.cmd` |
-| Package | `python -I tools/build_app.py` (own copy) or `--release` (zip); `--single` also makes one exe |
+| Package | `python -I tools/build_app.py` (own copy) or `--release` (zip) |
 
 `start_editor.cmd` runs the editor from the source folder at http://127.0.0.1:8765/.
 `python -I -m unittest discover -s tests -v` runs the automatic tests (the game data tests are skipped
