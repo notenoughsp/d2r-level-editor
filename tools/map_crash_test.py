@@ -68,7 +68,10 @@ def main():
                 except PermissionError:
                     time.sleep(1)
     crash = sorted((it.GAME / "d2rloader" / "crashes").glob("*.log"), key=lambda p: p.stat().st_mtime)
-    crash = [c for c in crash if c.stat().st_mtime > t0]
+    # D2RLoader 1.4 writes an "unexpected process exit" report when the test closes the game at the end:
+    # that one's us, not a crash
+    crash = [c for c in crash if c.stat().st_mtime > t0
+             and not (alive and "Kind: unexpected process exit" in c.read_text(errors="replace"))]
     driver = any("Present failed" in c.read_text(errors="replace") for c in crash)
     check("the game ran through all maps", alive and not crash,
           "graphics driver reset (Present failed)" if driver else f"crash report {crash[-1].name}" if crash else
