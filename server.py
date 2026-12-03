@@ -2042,6 +2042,35 @@ def export_target_ok(mod):
     return (mod / EXPORT_MARK).exists() or any((plugins / p).exists() for p in OWN_PLUGINS)
 
 
+BACKUPS = PROJECT.parent / "editor_state" / "backups"
+BACKUPS_KEPT = 5
+
+
+def backup_project():
+    """A zip of the whole project before every export, the last 5 kept: if an export or an edit goes
+    sideways, yo, the work of the last exports is still there (editor_state/backups)."""
+    if not PROJECT.exists():
+        return None
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
+    out = BACKUPS / f"{re.sub(r'[^A-Za-z0-9_-]', '_', current_project())}_{stamp}.zip"
+    n = 2
+    while out.exists():  # two exports in the same second: both kept
+        out = out.with_name(f"{out.stem.rsplit('__', 1)[0]}__{n}.zip")
+        n += 1
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in PROJECT.rglob("*"):
+            if p.is_file() and not p.name.endswith(".tmp"):
+                z.write(p, p.relative_to(PROJECT).as_posix())
+        for extra in ("npcs.json", "modinfo.json", "own_maps_recipe.json"):  # the project's settings next to it
+            f = PROJECT.parent / "editor_state" / extra
+            if f.exists():
+                z.write(f, f"editor_state/{extra}")
+    for old in sorted(BACKUPS.glob("*.zip"), key=lambda p: p.stat().st_mtime)[:-BACKUPS_KEPT]:
+        old.unlink(missing_ok=True)
+    return out
+
+
 def export_mod(name, info=None, make_zip=False):
     """Copy every edited file from project/ into <game>/mods/<name>/<name>.mpq/ as loose files.
 
@@ -2050,6 +2079,7 @@ def export_mod(name, info=None, make_zip=False):
     """
 
     check_mod_name(name)
+    backup_project()
     mod = pathlib.Path(casc.GAME) / "mods" / name
     data_root = mod / f"{name}.mpq"
     # own maps (New map dialog): their levels, names, cube recipe and yellow portal go into the
@@ -2148,8 +2178,19 @@ def editor_js():
 
 
 class Handler(BaseHTTPRequestHandler):
+    # keep-alive: a big town asks for ~840 models and textures, and a fresh connection for each one
+    # was slow af. GET answers keep the connection; POST answers close it, so a body a route didn't
+    # read can never leak into the next request
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, fmt, *args):
         pass
+
+    def end_headers(self):
+        if self.command != "GET":
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        super().end_headers()
 
     def send(self, code, body, ctype="application/json"):
         if isinstance(body, (dict, list)):
@@ -2516,9 +2557,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(400, {"error": str(e)})
             elif u.path == "/api/reveal":
                 self.drain()
-                folder = pathlib.Path(casc.GAME) / "mods" if q.get("what") == "mods" else EXPORTS
+                folder = {"mods": pathlib.Path(casc.GAME) / "mods", "backups": BACKUPS}.get(q.get("what"), EXPORTS)
                 folder.mkdir(parents=True, exist_ok=True)
-                os.startfile(str(folder))  # noqa: S606 (one of two fixed local folders)
+                os.startfile(str(folder))  # noqa: S606 (one of three fixed local folders)
                 self.send(200, {"opened": str(folder)})
             elif u.path == "/api/collision":
                 body = self.body_json()

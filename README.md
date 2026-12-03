@@ -22,7 +22,7 @@ The editor is in English.
 | | |
 |---|---|
 | **Maps** | Open any HD map (towns, outdoor pieces, dungeons). A banner tells whether the game uses the map once or as a shared piece in random areas. Recently opened maps come first; maps you edited are marked and can be filtered. |
-| **Models** | Search all ~12,000 HD models with a preview, and place them with a double-click or **P**. Mark favourites with the star. **Scatter** places many copies at once (count, radius, size range, random rotation), e.g. plants and rocks. |
+| **Models** | Search all ~12,000 HD models with a preview, and place them with a double-click or **P** (a see-through ghost at the mouse shows where). Big models (houses, walls, rocks) block the tiles under them right away (option). Mark favourites with the star. **Scatter** places many copies at once (count, radius, size range, random rotation), e.g. plants and rocks. |
 | **Edit** | Select, move, rotate, scale, duplicate, copy and paste (also into other maps), snap to a grid, drop to the ground, random rotation, copies in a row (fences, torches), align and space several objects, replace models with another model, select all objects with the same model, keep moved objects on the ground, hide objects while you work. Undo and redo; the last 30 steps of a map are kept for the next start. |
 | **Game objects** | NPCs, monster spawns, chests, waypoints, torches: move, change, delete or add them. |
 | **Collision** | See where the player can walk and paint tiles blocked or free. "Collision under object" blocks the tiles under a model and moves along with it. |
@@ -30,7 +30,7 @@ The editor is in English.
 | **New textures** | "Recolour the model" (tab Models) makes a copy of a game model with a new colour, a tiling material (e.g. CC0) or a picture of your own as texture, e.g. a gold statue (see [docs](docs/technical.md#new-textures-on-game-models)). |
 | **Own 3D models** | "Import a 3D model" (tab Models) turns an OBJ or glTF mesh (e.g. a free CC0 model) into a game model with your texture (see [docs](docs/technical.md#own-3d-models)). Imported and recoloured models are listed under "Own models". |
 | **Layout tools** | Mirror a selection, copies in a circle or arc, a ruler (M), a scatter brush, groups of objects per map (Ctrl+G), building kits that work in every map and project. |
-| **View** | Big towns draw hella faster: repeated models are drawn together (option "Draw repeated models together"). Minimap (N), "Collision only" for painting, compare with the game's original map (C), day/dusk/night light, an undo list to jump back several steps. |
+| **View** | Big towns draw hella faster: repeated models are drawn together and use simpler versions far from the camera (options "Draw repeated models together", "Simpler versions … far from the camera"). View > "Second map …" shows another map in a small second view beside yours. Minimap (N), "Collision only" for painting, compare with the game's original map (C), day/dusk/night light, an undo list to jump back several steps. |
 | **Game objects** | Draw NPC walking paths, add groups of monsters, edit and add HD point lights. |
 | **Projects** | Separate projects, each with its own maps, NPCs, mod info and drafts; save a project as one file to share it or move it to another PC, and load such a file as a new project. |
 | **Acts** | With the d2r-world-mods tools next to the editor: new dungeon areas, bosses with their loot and the quest chain with Quest Log texts, built and exported from the editor. |
@@ -45,7 +45,7 @@ The editor is in English.
 | **Animated figures** | NPCs and monsters of a map stand there as their animated figures; the model preview plays a character's animations (choose walk, attack, ...). |
 | **Legacy graphics** | View the map in the old SD graphics. |
 | **Screenshots** | Save a picture of the view as PNG (toolbar button), without the gizmo and grid. |
-| **Export** | Writes the mod into `<game>/mods/<Name>/`. Your edits never touch the game's own files. The export dialog checks the project first (missing models, objects outside the map, unsaved drafts), takes the mod's title, version and description, an optional camera zoom for the game (e.g. 0.7 = farther out, works with mouse and controller), and can make a zip with an install README for uploading. |
+| **Export** | Writes the mod into `<game>/mods/<Name>/`. Your edits never touch the game's own files. Every export first keeps a zip of the project (the last 5, "Backups" in the export dialog). The export dialog checks the project first (missing models, objects outside the map, unsaved drafts), takes the mod's title, version and description, an optional camera zoom for the game (e.g. 0.7 = farther out, works with mouse and controller), and can make a zip with an install README for uploading. |
 | **Test in game** | Exports and runs an automatic test in the game: are the edits there, and do blocked tiles stop the player? "Crash test of my maps" visits every edited map of a fixed level and checks the game survives it and loads its models without errors. |
 
 Unsaved work is autosaved every 60 seconds and offered again when you reopen the map.

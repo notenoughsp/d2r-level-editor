@@ -4,7 +4,7 @@ const OPTION_DEFAULTS = {
   autosave: 60, undoSteps: 100, labels: true, labelScale: 0.6, hoverInfo: true, previewSpin: true, statusFade: 8,
   confirmDelete: 20, dupOffset: 2, minimapSize: 220, renderScale: 100, selColor: "#ffd400", bg: "", checkUpdates: true,
   maxListEntries: 1500, tooltips: true, thumbs: true, effects: true, stamps: true, animations: true, figures: true, figureScale: 1, walkPaths: true, reopen: true, zoomToCursor: true,
-  hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, fpsCap: 0, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
+  hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, fpsCap: 0, autoCollision: true, placeGhost: true, farLod: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
 };
 let options = { ...OPTION_DEFAULTS, ...stored("options", {}) };
 if (!options.v2) { options.damping = false; options.v2 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smoothing off since 0.5.1
@@ -36,6 +36,7 @@ const OPTION_FORM = [
     ["invertZoom", "Turn the wheel the other way to zoom", "check"],
     ["swapMouse", "Right mouse pans, middle mouse turns", "check"],
     ["showFps", "Frames per second in the status bar", "check"],
+    ["farLod", "Simpler versions of repeated models far from the camera (faster)", "check"],
     ["fpsCap", "Frame rate limit (less GPU work and heat)", "choice", [[0, "No limit"], [60, "60 fps"], [90, "90 fps"], [120, "120 fps"]]],
     ["shotDouble", "Screenshots at double resolution", "check"],
     ["renderScale", "Render resolution (%, lower = faster)", "number", 25, 200, 5],
@@ -52,6 +53,8 @@ const OPTION_FORM = [
     ["dupOffset", "Offset of duplicates (units)", "number", 0, 50, 0.5],
     ["confirmDelete", "Ask before deleting more than (objects, 0 = never)", "number", 0, 10000, 1],
     ["waypointModel", "Put a waypoint model under a waypoint you add", "check"],
+    ["placeGhost", "See-through ghost of the chosen model at the mouse (where P places it)", "check"],
+    ["autoCollision", "Block tiles under big models when you place them (houses, walls, big rocks)", "check"],
   ]],
   ["Game objects and labels", [
     ["labels", "Show names over game objects", "check"],

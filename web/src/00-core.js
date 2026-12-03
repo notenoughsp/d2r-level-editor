@@ -6,6 +6,24 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+// three.js marks every node's world matrix dirty on every frame, moved or not, so a big town pushed all
+// ~24 000 nodes through a matrix update each frame (a quarter of the frame time, bruh). Now a node only
+// says "dirty" when its own transform really changed, or it just got a new parent; a moved parent still
+// forces its whole subtree as before, so nothing can end up in the wrong place.
+{
+  const update = THREE.Object3D.prototype.updateMatrix, add = THREE.Object3D.prototype.add, prev = new THREE.Matrix4();
+  THREE.Object3D.prototype.updateMatrix = function () {
+    prev.copy(this.matrix);
+    const was = this.matrixWorldNeedsUpdate;
+    update.call(this);
+    if (this.__matrixSeen && !was && this.matrix.equals(prev)) this.matrixWorldNeedsUpdate = false;
+    this.__matrixSeen = true;
+  };
+  THREE.Object3D.prototype.add = function (...objs) {
+    for (const o of objs) if (o && o.isObject3D) { o.__matrixSeen = false; o.matrixWorldNeedsUpdate = true; }
+    return add.apply(this, objs);
+  };
+}
 const locale = () => "en-GB";  // dates and times (the editor is English only)
 const $ = (s) => document.querySelector(s);
 // text for innerHTML: names and paths come from map files and the project

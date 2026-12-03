@@ -386,6 +386,22 @@ async function placeModel(modelPath, at = null) {
   select([await addObjectFor(ent)]);
   markDirty();
   setStatus(mark === "tested" ? `${base} placed` : `${base} placed. ${MODEL_MARK_TEXT[mark]}`);
+  if (options.autoCollision) await autoCollision(modelPath);
+}
+
+// big solid models (houses, walls, rocks) block the tiles under them right away, like "Collision under
+// object" by hand: the player can't walk through a fresh house, bruh. Plants and floor pieces stay walkable.
+const AUTO_COLL_MIN = 15;  // units: at least 1.5 tiles long (walls are thin, they count too)
+async function autoCollision(modelPath) {
+  if (!coll || /\/foliage\/|floor|carpet|rug|decal|puddle|_stamp/i.test(modelPath)) return;
+  await loadModel(modelPath);  // the real model replaces the placeholder box first
+  await new Promise((r) => setTimeout(r, 0));
+  const o = selection[0];
+  if (!o || selection.length !== 1) return;
+  const size = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+  if (Math.max(size.x, size.z) < AUTO_COLL_MIN || size.y < 4) return;  // small or flat: stays walkable
+  await blockUnderSelection();
+  setStatus(`${modelPath.split("/").pop().replace(/\.model$/, "")} placed; the tiles under it are blocked (option "Block tiles under big models")`);
 }
 
 async function duplicate() {

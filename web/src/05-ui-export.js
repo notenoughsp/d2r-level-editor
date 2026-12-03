@@ -627,3 +627,5 @@ $("#npc-save").addEventListener("click", async () => {
   renderNpcs();
   setStatus("NPCs saved; place them with Add game object, then export");
 });
+
+$("#ex-backups").addEventListener("click", () => postJSON("reveal", { what: "backups" }));

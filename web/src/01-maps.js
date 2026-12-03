@@ -25,11 +25,11 @@ function trackLoad(promise) {
   return promise;
 }
 
-function loadModel(path) {
-  const key = `${path}|${lod}`;
+function loadModel(path, level = lod) {  // level: another LOD than the view's, e.g. the far models (18-instancing.js)
+  const key = `${path}|${level}`;
   if (!modelCache.has(key)) {
     modelCache.set(key, trackLoad(new Promise((resolve) => {
-      loader.load(api("model", { v: ASSET_VERSION, lod, path }), (g) => {
+      loader.load(api("model", { v: ASSET_VERSION, lod: level, path }), (g) => {
         g.scene.traverse((o) => {
           if (o.isMesh && o.material && o.material.map) o.material.map.colorSpace = THREE.SRGBColorSpace;
         });
@@ -41,9 +41,11 @@ function loadModel(path) {
 }
 
 // The parts inside a placed model never move against the model (the entity's group moves): their
-// matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town)
+// matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town). Their world
+// matrices are skipped in the per-frame update too: a moved entity group forces its whole subtree, and
+// unmoved nodes don't mark themselves dirty any more (00-core.js)
 function freezeParts(obj) {
-  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o !== obj) o.matrixWorldAutoUpdate = false; });
   return obj;
 }
 
@@ -203,7 +205,7 @@ async function buildEntity(ent, parent, depth = 0) {
       g.remove(ph);
       const c = m ? freezeParts(m.clone(true)) : placeholder();
       g.add(c);
-      if (m) instRegister(c);  // drawn together with its copies (18-instancing.js)
+      if (m) instRegister(c, file);  // drawn together with its copies (18-instancing.js)
     });
     // a few entities (act 3 bog) have a model and a prefab: the game draws both
     if (pf && pf.prefab && depth < 4) buildPrefab(pf.prefab, g, depth);
@@ -297,10 +299,18 @@ async function openPreset(path, opts = {}) {
   }
   let n = 0;
   const myDoc = doc;
+  // all models of the map are asked for right away (the browser loads them in parallel while the objects
+  // get built), instead of one by one as each object comes up: big towns open way faster
   for (const ent of myDoc.entities) {
+    const f = modelFileOf(ent);
+    if (f) loadModel(f);
+  }
+  // the objects in groups of 250 at once; the map's order stays as in the file
+  for (let i = 0; i < myDoc.entities.length; i += 250) {
     if (stale()) return;  // another map was opened meanwhile
-    await addObjectFor(ent, myRoot);
-    if (++n % 200 === 0) setStatus(`Loading entities ${n}/${myDoc.entities.length} …`);
+    await Promise.all(myDoc.entities.slice(i, i + 250).map((ent) => addObjectFor(ent, myRoot)));
+    n = Math.min(myDoc.entities.length, i + 250);
+    if (n % 1000 < 250) setStatus(`Loading entities ${n}/${myDoc.entities.length} …`);
   }
   if (stale()) return;
   dirty = restoredDraft;

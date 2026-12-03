@@ -7,17 +7,19 @@
 const INST_LAYER = 5;
 const instMembers = new Set();   // registered model meshes
 let instBatches = [];            // { im, members, mirror }
-let instDirty = false, instBuiltAt = 0;
+let instDirty = false, instBuiltAt = 0, instFrame = 0;
 const instRoot = new THREE.Group();
 instRoot.name = "instanced models";
 scene.add(instRoot);
 const INST_FLIP = new THREE.Matrix4().makeScale(-1, 1, 1);  // mirrored meshes: the batch itself gets mirrored
-const instTmp = new THREE.Matrix4();
+const instTmp = new THREE.Matrix4(), instPos = new THREE.Vector3();
 
-// called for a freshly placed model clone (after freezeParts)
-function instRegister(obj) {
+// called for a freshly placed model clone (after freezeParts); file: its model, for the far LOD
+function instRegister(obj, file) {
   if (options.instancing === false) return;
+  let idx = 0;
   obj.traverse((o) => {
+    if (o.isMesh) { o.userData.instModel = file; o.userData.instMeshIdx = idx++; }
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || Array.isArray(o.material) || o.morphTargetInfluences) return;
     // see-through stuff (glass, water) needs sorting per copy, which one batch can't do: those draw alone
     if (o.material.transparent) return;
@@ -39,7 +41,7 @@ function instState(o) {
 function instRebuild() {
   instDirty = false;
   instBuiltAt = performance.now();
-  for (const b of instBatches) { instRoot.remove(b.im); b.im.dispose(); }
+  instDropBatches();
   instBatches = [];
   const groups = new Map();
   for (const o of instMembers) {
@@ -58,8 +60,32 @@ function instRebuild() {
     im.userData.instanced = true;
     for (const o of members) o.layers.set(INST_LAYER);
     instRoot.add(im);
-    instBatches.push({ im, members, mirror });
+    const b = { im, members, mirror, far: null };
+    instBatches.push(b);
+    instFar(b);
   }
+}
+
+// far away: the same model's LOD 3 (way fewer triangles) in a second batch. Only when that file really
+// is simpler and has the same meshes; else everything stays on the near version.
+const INST_FAR = 260;      // units from the camera
+const INST_FAR_LOD = 3;
+async function instFar(b) {
+  const o = b.members[0], file = o.userData.instModel;
+  if (!file || options.farLod === false) return;
+  const m = await loadModel(file, INST_FAR_LOD);
+  if (!m || !instBatches.includes(b)) return;
+  const meshes = [];
+  m.traverse((x) => { if (x.isMesh) meshes.push(x); });
+  const far = meshes[o.userData.instMeshIdx];
+  const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  if (!far || Array.isArray(far.material) || tris(far.geometry) > tris(o.geometry) * 0.7) return;
+  const im = new THREE.InstancedMesh(far.geometry, o.material, b.members.length);
+  im.matrixAutoUpdate = false;
+  if (b.mirror) im.matrix.copy(INST_FLIP);
+  im.userData.instanced = true;
+  instRoot.add(im);
+  b.far = im;
 }
 
 // once per frame, before drawing: world matrices of the whole scene, then the batches
@@ -67,28 +93,41 @@ function instSync() {
   scene.updateMatrixWorld();
   // while a map still loads, every finished model would trigger a full rebuild: at most a few per second
   if (instDirty && (loadsPending === 0 || performance.now() - instBuiltAt > 500)) instRebuild();
+  const checkMirror = ++instFrame % 15 === 0;
   for (const b of instBatches) {
     // shadows of the game look are set on the single meshes (17-game-look.js); the batch draws them
     b.im.castShadow = b.members[0].castShadow;
     b.im.receiveShadow = b.members[0].receiveShadow;
-    let k = 0;
+    const far = options.farLod === false ? null : b.far;
+    let k = 0, f = 0;
     for (const o of b.members) {
       const s = instState(o);
-      if (s < 0 || (o.matrixWorld.determinant() < 0) !== b.mirror) { instDirty = true; if (s < 0) continue; }
+      // a mirror flip (negative scale) is rare: checked every 15th frame only, it's a hot loop
+      if (s < 0 || (checkMirror && (o.matrixWorld.determinant() < 0) !== b.mirror)) { instDirty = true; if (s < 0) continue; }
       if (s !== 1) continue;
-      b.im.setMatrixAt(k++, b.mirror ? instTmp.multiplyMatrices(INST_FLIP, o.matrixWorld) : o.matrixWorld);
+      const w = b.mirror ? instTmp.multiplyMatrices(INST_FLIP, o.matrixWorld) : o.matrixWorld;
+      instPos.setFromMatrixPosition(o.matrixWorld);
+      if (far && instPos.distanceToSquared(camera.position) > INST_FAR * INST_FAR) far.setMatrixAt(f++, w);
+      else b.im.setMatrixAt(k++, w);
     }
-    b.im.count = k;
-    b.im.instanceMatrix.needsUpdate = true;
-    // bounds of the copies drawn now, so a batch fully out of view is skipped (frustum culling)
-    b.im.computeBoundingSphere();
+    for (const [im, n] of [[b.im, k], ...(b.far ? [[b.far, f]] : [])]) {
+      im.count = n;
+      im.instanceMatrix.needsUpdate = true;
+      im.castShadow = b.im.castShadow;
+      im.receiveShadow = b.im.receiveShadow;
+      // bounds of the copies drawn now, so a batch fully out of view is skipped (frustum culling)
+      im.computeBoundingSphere();
+    }
   }
 }
 
 // the option off: every mesh drawn on its own again
-function instDisable() {
-  for (const b of instBatches) { instRoot.remove(b.im); b.im.dispose(); }
+function instDropBatches() {
+  for (const b of instBatches) for (const im of [b.im, b.far]) if (im) { instRoot.remove(im); im.dispose(); }
   instBatches = [];
+}
+function instDisable() {
+  instDropBatches();
   for (const o of instMembers) o.layers.set(0);
   instMembers.clear();
 }
