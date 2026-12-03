@@ -136,8 +136,11 @@ function mapDecor() {
 }
 async function decorate(center) {
   if (!doc) return setStatus("Open a map first.");
-  const pool = mapDecor();
-  if (!pool.length) return setStatus("This map has no plants or rocks to take as decoration; use Scatter with a model instead");
+  await loadModelMarks();
+  // "Only models tested in game" on: decoration takes the green models only, and never a driver killer
+  const testedOnly = $("#model-tested").checked;
+  const pool = mapDecor().filter(([m]) => modelMark(m) !== "unsafe" && (!testedOnly || modelMark(m) === "tested"));
+  if (!pool.length) return setStatus(testedOnly ? "This map has no plants or rocks tested in game; switch off \"Only models tested in game\" or use Scatter" : "This map has no plants or rocks to take as decoration; use Scatter with a model instead");
   const o = scatterSettings(), c = center || orbit.target;
   const total = pool.reduce((s, [, n]) => s + n, 0);
   beginEdit();

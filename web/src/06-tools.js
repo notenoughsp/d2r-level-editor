@@ -97,6 +97,8 @@ async function scatter(center, inStroke = false) {
   if (!doc) return setStatus("Open a map first.");
   if (!previewPath) return setStatus("Choose a model in the list first");
   if (!inStroke && !confirmUnsafeModel(previewPath)) return;
+  if (!inStroke && $("#model-tested").checked && modelMark(previewPath) !== "tested")
+    return setStatus("\"Only models tested in game\" is on and this model is not tested: choose a green one");
   const o = scatterSettings();
   const c = center || orbit.target;
   if (!inStroke) beginEdit();

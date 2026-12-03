@@ -23,7 +23,7 @@ The editor is in English.
 |---|---|
 | **Maps** | Open any HD map (towns, outdoor pieces, dungeons). A banner tells whether the game uses the map once or as a shared piece in random areas. Recently opened maps come first; maps you edited are marked and can be filtered. |
 | **Models** | Search all ~12,000 HD models with a preview, and place them with a double-click or **P**. Mark favourites with the star. **Scatter** places many copies at once (count, radius, size range, random rotation), e.g. plants and rocks. |
-| **Edit** | Select, move, rotate, scale, duplicate, copy and paste (also into other maps), snap to a grid, drop to the ground, random rotation, copies in a row (fences, torches), align and space several objects, replace models with another model, select all objects with the same model, keep moved objects on the ground, hide objects while you work. Undo and redo. |
+| **Edit** | Select, move, rotate, scale, duplicate, copy and paste (also into other maps), snap to a grid, drop to the ground, random rotation, copies in a row (fences, torches), align and space several objects, replace models with another model, select all objects with the same model, keep moved objects on the ground, hide objects while you work. Undo and redo; the last 30 steps of a map are kept for the next start. |
 | **Game objects** | NPCs, monster spawns, chests, waypoints, torches: move, change, delete or add them. |
 | **Collision** | See where the player can walk and paint tiles blocked or free. "Collision under object" blocks the tiles under a model and moves along with it. |
 | **NPCs** | Make new NPCs (tab "NPCs"): a name, the look of a game NPC, and a role. A *talking* NPC says your text in the game's own speech window; a *trader* also opens the game's trade window with the goods of a town NPC you choose, or with an own goods list (items, plain and magic copies; one NPC per mod, the game has one free trader slot). Place them like other NPCs and export. For quest mods an NPC can get other texts from a quest stage on. |
@@ -34,19 +34,19 @@ The editor is in English.
 | **Game objects** | Draw NPC walking paths, add groups of monsters, edit and add HD point lights. |
 | **Projects** | Separate projects, each with its own maps, NPCs, mod info and drafts; save a project as one file to share it or move it to another PC, and load such a file as a new project. |
 | **Acts** | With the d2r-world-mods tools next to the editor: new dungeon areas, bosses with their loot and the quest chain with Quest Log texts, built and exported from the editor. |
-| **Ground** | Paint the ground with terrain stamps (a mask and up to three ground layers of the biome); stamps and effects (fire, fog, flies) are drawn in the view. "Ground clutter" sets the grass, flowers and pebbles the game scatters on each ground layer of the biome (shows in game only). |
+| **Ground** | Paint the ground with terrain stamps (a mask and up to three ground layers of the biome); stamps and effects (fire, fog, flies) are drawn in the view. "Ground clutter" sets the grass, flowers and pebbles the game scatters on each ground layer of the biome; View > "Ground clutter (rough)" shows a rough preview. "View ground as" shows the map with another biome's ground (only the view). |
 | **Model test marks** | Every model the game can draw was run in game on test maps: green = tested, yellow = not tested, red = crashes the graphics driver when placed (ground clutter, legit use it through "Ground clutter" instead). "Only models tested in game" filters the list; the export check flags red and untested models. Both marks and warnings can be switched off in the options. |
 | **Loot** | Edit treasure classes: what the chests of an act, bosses and monsters drop. |
 | **Maps** | Tabs for open maps (unsaved work stays as a draft), new maps from a copy of a map, "Where used?" for models, pictures in the model list. |
-| **Play here** | Export and start the game right at the view centre of a map (maps of their own level); in the act editor, a test visits every area of the act. |
+| **Play here** | Export and start the game right at the view centre of a map (maps of their own level), with a camera zoom just for that run; in the act editor, a test visits every area of the act. |
 | **Mods** | Check two exported mods for files both change and merge them into a new mod (data tables and texts row by row). |
-| **Options** | Camera, grid, autosave, undo steps, labels, previews, minimap, own keyboard shortcuts; a right-click menu on objects and a short tour at the first start. |
+| **Options** | Camera, grid, autosave, undo steps, a frame rate limit (60/90/120 fps), labels, previews, minimap, own keyboard shortcuts; a right-click menu on objects and a short tour at the first start. |
 | **Decorate and paths** | "Decorate like the map" fills an area with the plants and rocks the map already uses; "Draw a path" lays ground stamps along a line (paths, rivers). |
 | **Animated figures** | NPCs and monsters of a map stand there as their animated figures; the model preview plays a character's animations (choose walk, attack, ...). |
 | **Legacy graphics** | View the map in the old SD graphics. |
 | **Screenshots** | Save a picture of the view as PNG (toolbar button), without the gizmo and grid. |
 | **Export** | Writes the mod into `<game>/mods/<Name>/`. Your edits never touch the game's own files. The export dialog checks the project first (missing models, objects outside the map, unsaved drafts), takes the mod's title, version and description, an optional camera zoom for the game (e.g. 0.7 = farther out, works with mouse and controller), and can make a zip with an install README for uploading. |
-| **Test in game** | Exports and runs an automatic test in the game: are the edits there, and do blocked tiles stop the player? |
+| **Test in game** | Exports and runs an automatic test in the game: are the edits there, and do blocked tiles stop the player? "Crash test of my maps" visits every edited map of a fixed level and checks the game survives it and loads its models without errors. |
 
 Unsaved work is autosaved every 60 seconds and offered again when you reopen the map.
 

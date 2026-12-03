@@ -32,7 +32,14 @@ async function showPreview(path) {
   const r = Math.max(size.x, size.y, size.z) || 1;
   previewCamera.position.set(0, r * 0.6, r * 1.9).multiplyScalar(previewZoom);
   previewCamera.lookAt(0, 0, 0);
-  $("#preview-info").textContent = `${path.replace("data/hd/", "")} · ${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} (${(size.x / 10).toFixed(1)} × ${(size.z / 10).toFixed(1)} tiles) · ${triangles(inner).toLocaleString(locale())} triangles`;
+  const info = `${path.replace("data/hd/", "")} · ${size.x.toFixed(1)} × ${size.y.toFixed(1)} × ${size.z.toFixed(1)} (${(size.x / 10).toFixed(1)} × ${(size.z / 10).toFixed(1)} tiles) · ${triangles(inner).toLocaleString(locale())} triangles`;
+  $("#preview-info").textContent = info;
+  // the game's material types of the model and its game test mark, once the server answers
+  const mark = { tested: "tested in game ✓", untested: "not tested in game ⚠", unsafe: "crashes the graphics driver ⛔" }[modelMark(path)];
+  const kinds = await fetch(api("modelinfo", { path })).then((x) => x.json()).catch(() => null);
+  if (token !== previewToken) return;
+  const mats = (kinds?.materials || []).map((t) => t.replace(/Material$/, "")).join(", ");
+  $("#preview-info").textContent = `${info}${mats ? ` · ${mats}` : ""} · ${mark}`;
 }
 // drag the preview to turn the model, wheel to zoom; it turns by itself again after 3 s
 let previewDrag = null, previewTouched = 0, previewZoom = 1;
@@ -84,13 +91,14 @@ async function askModName() {
   return prompt("Mod name (folder under mods\\):", info.name || "D2REditor");
 }
 
-async function startTest() {
+// kind "crash": the crash test of the own maps (tools/map_crash_test.py), else the edits/collision test
+async function startTest(kind = "") {
   if (dirty && !confirm("The current map has unsaved changes. Save them and start the test?")) return;
   if (dirty) await save();
   if (dirty) return;  // saving failed (the status line says why): no test of an old state
   const name = await askModName();
   if (!name) return;
-  const r = await postJSON("test", { name });
+  const r = await postJSON("test", kind ? { name, kind } : { name });
   if (!r.ok) return setStatus("Test: " + r.data.error);
   const banner = $("#banner");
   banner.classList.remove("hidden");

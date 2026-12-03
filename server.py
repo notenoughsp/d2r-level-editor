@@ -26,6 +26,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import base64  # noqa: E402
+import functools  # noqa: E402
+import gr2  # noqa: E402
 import time  # noqa: E402
 
 import casc  # noqa: E402
@@ -906,6 +908,58 @@ def start_ingame_test(name):
     return {"started": True, "export": export}
 
 
+def start_map_crash_test(name):
+    """Crash test of the own maps: export, then tools/map_crash_test.py visits every edited map of a
+    fixed level in the game (in the background, the report comes like the in-game test's)."""
+    maps = []
+    pdir = PROJECT / "data/hd/env/preset"
+    for f in sorted(pdir.rglob("*.json")) if pdir.exists() else []:
+        key = f.relative_to(PROJECT).as_posix()
+        try:
+            info = preset_info(key)
+            levels = sorted({r["levelId"] for r in info["rows"] if r["levelId"] > 0})
+            if not levels or info["shared"]:
+                continue  # a random piece: no fixed place in the game to go to
+            w, h = preset_size(key)
+            doc = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001  (a broken map shows up in the export check)
+            continue
+        models = sorted({c["filename"] for e in doc.get("entities", []) for c in e.get("components", [])
+                         if c.get("type") == "ModelDefinitionComponent" and isinstance(c.get("filename"), str)})
+        maps.append({"map": key.replace("data/hd/env/preset/", "").removesuffix(".json"), "level": levels[0],
+                     "x": w * 5 // 2, "y": h * 5 // 2, "models": models})
+    with _test_lock:
+        if test_state["running"]:
+            return {"error": "A test is already running."}
+        if game_running():
+            return {"error": "The game is running; close it first."}
+        if not maps:
+            return {"error": "No edited map of a fixed level: random map pieces have no fixed place in the game."}
+        test_state.update(running=True, report="", started=time.time(), mod=name)
+    try:
+        export = export_mod(name)
+    except Exception:
+        test_state["running"] = False
+        raise
+    mf = PROJECT.parent / "editor_state" / "crash_test_maps.json"
+    mf.parent.mkdir(parents=True, exist_ok=True)
+    mf.write_text(json.dumps(maps), encoding="utf-8")
+
+    def worker():
+        try:
+            r = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "map_crash_test.py"), name, str(mf)],
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), capture_output=True, text=True,
+                               timeout=10 * 60 + len(maps) * 60)
+            test_state["report"] = (r.stdout or "") + (("\n" + r.stderr) if r.returncode else "")
+        except Exception as e:  # noqa: BLE001  (every failure goes into the report)
+            test_state["report"] = f"Test failed: {e}"
+        finally:
+            test_state["running"] = False
+
+    threading.Thread(target=worker, daemon=True).start()
+    return {"started": True, "export": export, "maps": len(maps)}
+
+
 def known_file(key):
     """A game file or a file of the project (models and textures made by the editor's tools)."""
     return key in names or (PROJECT / key).is_file()
@@ -1208,6 +1262,16 @@ def list_models(q, limit, own_only=False):
         seen.append(base)
     seen = sorted(set(seen))
     return seen[:limit], len(seen)
+
+
+@functools.lru_cache(maxsize=4096)
+def model_materials(path):
+    """Material techniques of a model's meshes (from its LOD 0 Granny file), sorted; [] when unknown."""
+    try:
+        root = gr2.Granny(read_asset(model_file(path, 0))).root()
+    except Exception:  # noqa: BLE001  (an own model, a broken file: no info, no fuss)
+        return []
+    return sorted({(m.get("ExtendedData") or {}).get("technique") for m in root.get("Materials") or [] if m} - {None, ""})
 
 
 _unsafe_cache = (None, set())
@@ -1594,7 +1658,7 @@ def harness_run(name, ini, moves, on_exit=None):
     threading.Thread(target=wait, daemon=True).start()
 
 
-def play_here(path, x, z):
+def play_here(path, x, z, zoom=None):
     """Export the mod and start the game right at this place of the map (its own level only)."""
     if play_state["running"] or game_running():
         raise ValueError("The game is running; close it first.")
@@ -1607,6 +1671,8 @@ def play_here(path, x, z):
     if not row:
         raise ValueError(f"Level {lv} not found.")
     info_mod = read_modinfo()
+    if zoom is not None:  # a camera zoom just for this run (Play here asks), the export dialog's stays as it is
+        info_mod = {**info_mod, "zoom": str(zoom)[:8]}
     name = info_mod["name"]
     export_mod(name, info_mod)
     tx, ty = int(x // 2), int(z // 2)  # subtiles in the map; the harness adds the level origin of this game
@@ -1890,10 +1956,16 @@ def project_check():
             w = h = None
         missing, outside, crashing, untested = set(), 0, set(), set()
         try:  # models the game's own version of the map has already: those never count as untested
-            orig = {(c.get("filename") or "").lower() for e in json.loads(read_asset(key, original=True)).get("entities", [])
-                    for c in e.get("components", []) if c.get("type") == "ModelDefinitionComponent"}
+            orig_list = [(c.get("filename") or "").lower() for e in json.loads(read_asset(key, original=True)).get("entities", [])
+                         for c in e.get("components", []) if c.get("type") == "ModelDefinitionComponent"]
         except Exception:  # noqa: BLE001  (a new map: no original)
-            orig = set()
+            orig_list = []
+        orig = set(orig_list)
+        # way more models than the game's own map (or than its biggest towns): the game may stutter there
+        n_models = sum(1 for e in ents for c in e.get("components", []) if c.get("type") == "ModelDefinitionComponent")
+        if n_models > max(6000, len(orig_list) * 1.5):
+            probs.append({"level": "warn", "text": f"{short}: {n_models} models (the game's own map has {len(orig_list)}): "
+                                                   "this many can make the game stutter"})
         for e in ents:
             comps = {c.get("type"): c for c in e.get("components", [])}
             md = comps.get("ModelDefinitionComponent")
@@ -2231,6 +2303,12 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/models":
                 items, total = list_models(q.get("q", ""), int(q.get("limit", "300")), q.get("own") == "1")
                 self.send(200, {"items": items, "total": total})
+            elif u.path == "/api/biomes":
+                # every biome of the game (ground look), for "View as biome"
+                self.send(200, sorted(k for k in names if re.fullmatch(r"data/hd/env/biome/[a-z0-9_]+\.json", k)))
+            elif u.path == "/api/modelinfo":
+                # the game's material types (techniques) of a model, e.g. Standard, Foliage, Glass, Clutter
+                self.send(200, {"materials": model_materials(q["path"])})
             elif u.path == "/api/model_marks":
                 # tested: ran in game on a test map without a crash or a load error; unsafe: crash the driver
                 f = ROOT / "assets" / "tested_models.json"
@@ -2388,7 +2466,7 @@ class Handler(BaseHTTPRequestHandler):
                             return self.send(409, {"error": f"d2r-world-mods not found ({WORLD})"})
                         self.send(200, act_test())
                     else:
-                        self.send(200, play_here(body.get("path", ""), float(body.get("x", 0)), float(body.get("z", 0))))
+                        self.send(200, play_here(body.get("path", ""), float(body.get("x", 0)), float(body.get("z", 0)), body.get("zoom")))
                 except ValueError as e:
                     self.send(400, {"error": str(e)})
             elif u.path == "/api/loot":
@@ -2469,7 +2547,7 @@ class Handler(BaseHTTPRequestHandler):
                 name = q.get("name", "")  # no silent default: an empty request starts nothing
                 if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name):
                     return self.send(400, {"error": "Mod name: only letters, digits, _ and -"})
-                r = start_ingame_test(name)
+                r = start_map_crash_test(name) if q.get("kind") == "crash" else start_ingame_test(name)
                 self.send(409 if "error" in r else 200, r)
             elif u.path == "/api/replace":
                 self.drain()

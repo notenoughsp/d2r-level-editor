@@ -51,6 +51,7 @@
         <label title="Hide all models and show the collision from above, for painting"><input type="checkbox" id="coll-only"> Collision only</label>
         <label title="The map's lights light the view (the nearest 12); best with the night light"><input type="checkbox" id="show-lights"> Lights</label>
         <label title="Models as wire frames: overlapping and hidden parts are easy to see"><input type="checkbox" id="wireframe"> Wireframe</label>
+      <label title="A rough preview of the grass, flowers and pebbles the game scatters on the ground layer the view shows (Ground clutter of the biome; the game's own spread differs)"><input type="checkbox" id="show-clutter"> Ground clutter (rough)</label>
         <label title="Distance fog: near things stand out"><input type="checkbox" id="fog"> Fog</label>
         <label title="The camera turns slowly around the view centre (for looking or screenshots)"><input type="checkbox" id="turntable"> Turntable</label>
         <hr>
@@ -86,6 +87,7 @@
       <div class="tb-pop tb-pop-right hidden" id="game-pop">
         <button id="btn-play" title="Export and start the game right at the view centre of this map (maps of their own level)">Play here</button>
         <button id="btn-test" title="Export and test automatically in the game (second monitor, muted)">Test in game</button>
+        <button id="btn-crashtest" title="Export, then visit every edited map of a fixed level in the game: does the game survive it, do its models load without errors? (second monitor, muted)">Crash test of my maps</button>
         <hr>
         <button id="btn-loot" title="Loot: what chests, bosses and monsters drop (treasure classes)">Loot</button>
         <button id="btn-items" title="Own unique items with their properties">Items</button>

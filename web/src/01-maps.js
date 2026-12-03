@@ -262,6 +262,8 @@ async function openPreset(path, opts = {}) {
   undoStack.length = 0;
   redoStack.length = 0;
   presetPath = path;
+  const bv = document.querySelector("#biome-view");
+  if (bv) bv.value = "";  // a new map shows its own biome (22-biome-view.js)
   $("#empty-hint").classList.add("hidden");
   renderTabs();
   const loaded = await (await fetch(api("preset", { path }))).json();
@@ -303,6 +305,7 @@ async function openPreset(path, opts = {}) {
   if (stale()) return;
   dirty = restoredDraft;
   restoredDraft = false;
+  restoreUndo(path, myDoc);  // the undo steps of last time, if the map is still the same (21-undo-keep.js)
   const last = stored("lastView:" + path, null);
   if (last) {  // back where you left this map
     camera.position.fromArray(last.p);
@@ -331,6 +334,7 @@ const terrainMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4232, roughn
 // tile_masks.json). The editor shows the biome's main ground layer (grass where there is one),
 // tiled in world space, which is close enough to read the map.
 let biomeMaterial = null;
+let biomeGroundLayer = null;
 const TERRAIN_REPEAT = 20;  // world units per texture repeat
 // path: the map it is for; stale(): true once another map was opened meanwhile (that one keeps its own)
 async function loadBiomeMaterial(biome, path, stale = () => false) {
@@ -347,6 +351,7 @@ async function loadBiomeMaterial(biome, path, stale = () => false) {
     const ground = layers.filter((l, i) => i !== pathIndex && l.Albedo);
     const named = (rx) => ground.find((l) => rx.test(l.name) || rx.test(l.Albedo.split("/").pop()));
     const pick = named(/grass/i) || named(/dirt|ground|mud|sand|soil/i) || ground.find((l) => !/path|puddle|river|cobble/i.test(l.name)) || ground[0] || layers[0];
+    biomeGroundLayer = pick;  // the layer the view shows (also for the clutter preview, 23-clutter-preview.js)
     if (!pick || !pick.Albedo) return;
     const loadTex = async (path) => {
       const t = await new THREE.TextureLoader().loadAsync(api("texture", { path }));
@@ -509,6 +514,7 @@ function terrainObject(m) {
   t.traverse((o) => {
     if (!o.isMesh) return;
     if (biomeMaterial) {
+      o.userData.biomeUv = true;  // map coordinates as UVs (22-biome-view.js needs to know)
       o.geometry = o.geometry.clone();
       const pos = o.geometry.attributes.position;
       const uv = new Float32Array(pos.count * 2);
@@ -577,4 +583,5 @@ function markDirty() {
   dirty = true;
   updateSceneInfo();
   scheduleObjectList();
+  scheduleUndoKeep();  // the undo list is kept for the next start (21-undo-keep.js)
 }

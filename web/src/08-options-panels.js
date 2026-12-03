@@ -4,7 +4,7 @@ const OPTION_DEFAULTS = {
   autosave: 60, undoSteps: 100, labels: true, labelScale: 0.6, hoverInfo: true, previewSpin: true, statusFade: 8,
   confirmDelete: 20, dupOffset: 2, minimapSize: 220, renderScale: 100, selColor: "#ffd400", bg: "", checkUpdates: true,
   maxListEntries: 1500, tooltips: true, thumbs: true, effects: true, stamps: true, animations: true, figures: true, figureScale: 1, walkPaths: true, reopen: true, zoomToCursor: true,
-  hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
+  hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, fpsCap: 0, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
 };
 let options = { ...OPTION_DEFAULTS, ...stored("options", {}) };
 if (!options.v2) { options.damping = false; options.v2 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smoothing off since 0.5.1
@@ -36,6 +36,7 @@ const OPTION_FORM = [
     ["invertZoom", "Turn the wheel the other way to zoom", "check"],
     ["swapMouse", "Right mouse pans, middle mouse turns", "check"],
     ["showFps", "Frames per second in the status bar", "check"],
+    ["fpsCap", "Frame rate limit (less GPU work and heat)", "choice", [[0, "No limit"], [60, "60 fps"], [90, "90 fps"], [120, "120 fps"]]],
     ["shotDouble", "Screenshots at double resolution", "check"],
     ["renderScale", "Render resolution (%, lower = faster)", "number", 25, 200, 5],
     ["instancing", "Draw repeated models together (much faster in big towns; turning it on again needs the map reopened)", "check"],
@@ -126,14 +127,15 @@ function renderOptions() {
       const l = document.createElement("label");
       const span = document.createElement("span");
       span.textContent = label;
-      const inp = document.createElement("input");
+      const inp = document.createElement(kind === "choice" ? "select" : "input");
       inp.dataset.opt = key;
       if (kind === "check") { inp.type = "checkbox"; inp.checked = !!options[key]; }
       else if (kind === "color") { inp.type = "color"; inp.value = options[key] || "#15130f"; }
+      else if (kind === "choice") { for (const [v, t] of min) inp.append(new Option(t, v)); inp.value = String(options[key]); }  // min holds the choices
       else Object.assign(inp, { type: "number", min, max, step, value: options[key] });
       inp.addEventListener("change", () => {
         const n = inp.value.trim() === "" ? NaN : +inp.value;  // 0 is a real value (0 = off, never)
-        options[key] = kind === "check" ? inp.checked : kind === "color" ? inp.value : Math.max(min, Math.min(max, Number.isFinite(n) ? n : OPTION_DEFAULTS[key]));
+        options[key] = kind === "check" ? inp.checked : kind === "color" ? inp.value : kind === "choice" ? +inp.value : Math.max(min, Math.min(max, Number.isFinite(n) ? n : OPTION_DEFAULTS[key]));
         localStorage.setItem("options", JSON.stringify(options));
         applyOptions();
       });
@@ -689,12 +691,16 @@ function updateFx() {
 async function playHere() {
   if (!presetPath) return setStatus("Open a map first.");
   const at = orbit.target.clone();
-  // asked first: a "no" must not save the map either
-  if (!confirm("Export the mod and start the game at the view centre of this map? (The game must be closed.)")) return;
+  // asked first: a "no" (Cancel) must not save the map either. The answer is the camera zoom of this run.
+  const zoom = prompt("Export the mod and start the game at the view centre of this map? (The game must be closed.)\n\n"
+    + "Camera zoom in game: 1 = the game's view, smaller = farther away (e.g. 0.7), empty = as in the export dialog.",
+    localStorage.getItem("playZoom") || "");
+  if (zoom === null) return;
+  localStorage.setItem("playZoom", zoom.trim());
   if (dirty) await save();
   if (dirty) return;  // saving failed (the status line says why): the game would get the old map
   setStatus("Exporting and starting the game …");
-  const r = await postJSON("play", {}, { path: presetPath, x: at.x, z: at.z });
+  const r = await postJSON("play", {}, { path: presetPath, x: at.x, z: at.z, ...(zoom.trim() ? { zoom: zoom.trim() } : {}) });
   if (!r.ok) return setStatus(`Not started: ${r.data.error}`);
   setStatus(`The game starts with mod ${r.data.mod} and goes to ${r.data.levelName}; after that it is yours.`);
 }

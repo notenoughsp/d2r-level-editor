@@ -52,7 +52,8 @@ $("#btn-save").addEventListener("click", save);
 $("#btn-undo").addEventListener("click", undo);
 $("#btn-redo").addEventListener("click", redo);
 $("#btn-top").addEventListener("click", toggleTopView);
-$("#btn-test").addEventListener("click", startTest);
+$("#btn-test").addEventListener("click", () => startTest());
+$("#btn-crashtest").addEventListener("click", () => startTest("crash"));
 // ---------- export dialog: mod info, check, optional upload zip ----------
 const EXPORT_FIELDS = ["name", "title", "version", "author", "description", "website", "zoom"];
 let checkRun = null;  // the running check: Export waits for it, so its errors are counted

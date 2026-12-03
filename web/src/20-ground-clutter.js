@@ -105,6 +105,7 @@ async function saveClutter() {
   const r = await postJSON("biome", { path: clutterPath }, clutterBiome);
   if (!r.ok) return setStatus(`Ground clutter not saved: ${r.data.error}`);
   clutterDialog.classList.add("hidden");
+  clutterStale = true;  // the rough preview in the view shows the new clutter (23-clutter-preview.js)
   setStatus(`Ground clutter saved in ${clutterPath.split("/").pop()} (goes into the mod with the next export)`);
 }
 async function resetClutter() {
@@ -113,6 +114,7 @@ async function resetClutter() {
   clutterBiome = await fetch(api("preset", { path: clutterPath })).then((r) => r.json());
   clutterLoaded();
   renderClutter();
+  clutterStale = true;
   setStatus("Ground clutter: back to the game's");
 }
 clutterBtn.addEventListener("click", openClutter);

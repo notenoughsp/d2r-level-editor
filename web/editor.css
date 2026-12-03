@@ -379,3 +379,6 @@ body.no-model-marks #model-list li .mark { display: none; }
 .cl-row { display: flex; gap: 8px; align-items: center; margin: 2px 0 2px 12px; }
 .cl-row input[type=number], .cl-head input[type=number] { width: 56px; }
 .cl-model { min-width: 180px; }
+
+#biome-view-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; font-size: 90%; }
+#biome-view-row select { flex: 1; min-width: 0; }

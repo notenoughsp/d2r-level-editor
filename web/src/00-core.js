@@ -95,8 +95,17 @@ function resize() {
 window.addEventListener("resize", resize);
 new ResizeObserver(resize).observe(viewport); // the toolbar may wrap and change the viewport height
 resize();
-let frameLast = performance.now();
+let frameLast = performance.now(), frameSlot = 0;
 renderer.setAnimationLoop(() => {
+  // frame rate limit (option): frames that come before the next slot are skipped, so a 144 Hz screen draws
+  // 60/90/120. The slots run on a fixed beat (not "since the last frame"), so 60 on 144 Hz stays ~60, bruh
+  let cap = 0;
+  try { cap = options.fpsCap || 0; } catch { /* first frames: 08-options-panels.js not run yet */ }
+  if (cap > 0) {
+    const t = performance.now(), step = 1000 / cap;
+    if (t < frameSlot - 2) return;  // 2 ms slack for timer jitter
+    frameSlot = t - frameSlot > step ? t + step : frameSlot + step;  // fell behind: start the beat again
+  }
   const now = performance.now(), frameDt = Math.min(0.1, (now - frameLast) / 1000);  // seconds, any refresh rate
   frameLast = now;
   orbit.update();

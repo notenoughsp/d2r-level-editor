@@ -300,6 +300,7 @@ function undo() {
     if (!entry) return setStatus("Nothing to undo");
     redoStack.push(snapshotState(entry.collisionSteps));
     await restoreState(entry, "undo");
+    scheduleUndoKeep();
     setStatus("Undone");
   });
 }
@@ -310,6 +311,7 @@ function redo() {
     if (!entry) return setStatus("Nothing to redo");
     undoStack.push(snapshotState(entry.collisionSteps));
     await restoreState(entry, "redo");
+    scheduleUndoKeep();
     setStatus("Redone");
   });
 }
