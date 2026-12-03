@@ -347,8 +347,28 @@ function modelEntity(modelPath, pos, quat = null, scale = 1, suffix = "") {
   };
 }
 
+// in-game test marks of the model list: tested (green), untested (yellow), unsafe (red)
+let modelMarks = null;
+const MODEL_MARK_TEXT = {
+  tested: "Tested in game: no crash, no load error.",
+  untested: "Warning: not tested in game yet. It may not show or may crash the game.",
+  unsafe: "Danger: this model crashes the graphics driver when it is placed in a map (ground clutter the game only scatters itself).",
+};
+async function loadModelMarks() {
+  if (modelMarks) return;
+  const r = await fetch("/api/model_marks").then((x) => x.json()).catch(() => ({ tested: [], unsafe: [] }));
+  modelMarks = { tested: new Set(r.tested), unsafe: new Set(r.unsafe), clutter: r.clutter || [] };
+}
+function modelMark(path) {
+  const p = path.toLowerCase();
+  if (!modelMarks) return "untested";
+  return modelMarks.unsafe.has(p) ? "unsafe" : modelMarks.tested.has(p) ? "tested" : "untested";
+}
+
 async function placeModel(modelPath, at = null) {
   if (!doc) return setStatus("Open a map first.");
+  const mark = options.modelWarnings ? modelMark(modelPath) : "tested";
+  if (mark === "unsafe" && !confirm(`${MODEL_MARK_TEXT.unsafe}\n\nPlace it anyway?`)) return;
   beginEdit();
   const base = modelPath.split("/").pop().replace(/\.model$/, "");
   const tgt = at || orbit.target;
@@ -357,7 +377,7 @@ async function placeModel(modelPath, at = null) {
   doc.entities.push(ent);
   select([await addObjectFor(ent)]);
   markDirty();
-  setStatus(`${base} placed`);
+  setStatus(mark === "tested" ? `${base} placed` : `${base} placed. ${MODEL_MARK_TEXT[mark]}`);
 }
 
 async function duplicate() {

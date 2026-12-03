@@ -30,11 +30,12 @@ The editor is in English.
 | **New textures** | "Recolour the model" (tab Models) makes a copy of a game model with a new colour, a tiling material (e.g. CC0) or a picture of your own as texture, e.g. a gold statue (see [docs](docs/technical.md#new-textures-on-game-models)). |
 | **Own 3D models** | "Import a 3D model" (tab Models) turns an OBJ or glTF mesh (e.g. a free CC0 model) into a game model with your texture (see [docs](docs/technical.md#own-3d-models)). Imported and recoloured models are listed under "Own models". |
 | **Layout tools** | Mirror a selection, copies in a circle or arc, a ruler (M), a scatter brush, groups of objects per map (Ctrl+G), building kits that work in every map and project. |
-| **View** | Minimap (N), "Collision only" for painting, compare with the game's original map (C), day/dusk/night light, an undo list to jump back several steps. |
+| **View** | Big towns draw hella faster: repeated models are drawn together (option "Draw repeated models together"). Minimap (N), "Collision only" for painting, compare with the game's original map (C), day/dusk/night light, an undo list to jump back several steps. |
 | **Game objects** | Draw NPC walking paths, add groups of monsters, edit and add HD point lights. |
 | **Projects** | Separate projects, each with its own maps, NPCs, mod info and drafts; save a project as one file to share it or move it to another PC, and load such a file as a new project. |
 | **Acts** | With the d2r-world-mods tools next to the editor: new dungeon areas, bosses with their loot and the quest chain with Quest Log texts, built and exported from the editor. |
-| **Ground** | Paint the ground with terrain stamps (a mask and up to three ground layers of the biome); stamps and effects (fire, fog, flies) are drawn in the view. |
+| **Ground** | Paint the ground with terrain stamps (a mask and up to three ground layers of the biome); stamps and effects (fire, fog, flies) are drawn in the view. "Ground clutter" sets the grass, flowers and pebbles the game scatters on each ground layer of the biome (shows in game only). |
+| **Model test marks** | Every model the game can draw was run in game on test maps: green = tested, yellow = not tested, red = crashes the graphics driver when placed (ground clutter, legit use it through "Ground clutter" instead). "Only models tested in game" filters the list; the export check flags red and untested models. Both marks and warnings can be switched off in the options. |
 | **Loot** | Edit treasure classes: what the chests of an act, bosses and monsters drop. |
 | **Maps** | Tabs for open maps (unsaved work stays as a draft), new maps from a copy of a map, "Where used?" for models, pictures in the model list. |
 | **Play here** | Export and start the game right at the view centre of a map (maps of their own level); in the act editor, a test visits every area of the act. |
@@ -44,7 +45,7 @@ The editor is in English.
 | **Animated figures** | NPCs and monsters of a map stand there as their animated figures; the model preview plays a character's animations (choose walk, attack, ...). |
 | **Legacy graphics** | View the map in the old SD graphics. |
 | **Screenshots** | Save a picture of the view as PNG (toolbar button), without the gizmo and grid. |
-| **Export** | Writes the mod into `<game>/mods/<Name>/`. Your edits never touch the game's own files. The export dialog checks the project first (missing models, objects outside the map, unsaved drafts), takes the mod's title, version and description, and can make a zip with an install README for uploading. |
+| **Export** | Writes the mod into `<game>/mods/<Name>/`. Your edits never touch the game's own files. The export dialog checks the project first (missing models, objects outside the map, unsaved drafts), takes the mod's title, version and description, an optional camera zoom for the game (e.g. 0.7 = farther out, works with mouse and controller), and can make a zip with an install README for uploading. |
 | **Test in game** | Exports and runs an automatic test in the game: are the edits there, and do blocked tiles stop the player? |
 
 Unsaved work is autosaved every 60 seconds and offered again when you reopen the map.

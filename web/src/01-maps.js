@@ -41,9 +41,11 @@ function loadModel(path) {
 }
 
 // The parts inside a placed model never move against the model (the entity's group moves): their
-// matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town)
+// matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town). Their world
+// matrices are skipped in the per-frame update too; a moved entity group still updates them (three.js
+// forces the children of a changed parent)
 function freezeParts(obj) {
-  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o !== obj) o.matrixWorldAutoUpdate = false; });
   return obj;
 }
 
@@ -201,7 +203,9 @@ async function buildEntity(ent, parent, depth = 0) {
     g.add(ph);
     loadModel(file).then((m) => {
       g.remove(ph);
-      g.add(m ? freezeParts(m.clone(true)) : placeholder());
+      const c = m ? freezeParts(m.clone(true)) : placeholder();
+      g.add(c);
+      if (m) instRegister(c);  // drawn together with its copies (18-instancing.js)
     });
     // a few entities (act 3 bog) have a model and a prefab: the game draws both
     if (pf && pf.prefab && depth < 4) buildPrefab(pf.prefab, g, depth);

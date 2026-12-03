@@ -4,7 +4,7 @@ const OPTION_DEFAULTS = {
   autosave: 60, undoSteps: 100, labels: true, labelScale: 0.6, hoverInfo: true, previewSpin: true, statusFade: 8,
   confirmDelete: 20, dupOffset: 2, minimapSize: 220, renderScale: 100, selColor: "#ffd400", bg: "", checkUpdates: true,
   maxListEntries: 1500, tooltips: true, thumbs: true, effects: true, stamps: true, animations: true, figures: true, figureScale: 1, walkPaths: true, reopen: true, zoomToCursor: true,
-  hoverBox: true, waypointModel: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
+  hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
 };
 let options = { ...OPTION_DEFAULTS, ...stored("options", {}) };
 if (!options.v2) { options.damping = false; options.v2 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smoothing off since 0.5.1
@@ -19,6 +19,8 @@ const OPTION_FORM = [
     ["checkUpdates", "Look for updates at start", "check"],
     ["reopen", "Open the last map at start", "check"],
     ["thumbs", "Pictures in the model list", "check"],
+    ["modelMarks", "Colour the model list by game test (green tested, yellow untested, red crashes)", "check"],
+    ["modelWarnings", "Warn when placing an untested or crashing model", "check"],
   ]],
   ["Camera and view", [
     ["fov", "Field of view (degrees)", "number", 20, 100, 1],
@@ -36,6 +38,7 @@ const OPTION_FORM = [
     ["showFps", "Frames per second in the status bar", "check"],
     ["shotDouble", "Screenshots at double resolution", "check"],
     ["renderScale", "Render resolution (%, lower = faster)", "number", 25, 200, 5],
+    ["instancing", "Draw repeated models together (much faster in big towns; turning it on again needs the map reopened)", "check"],
     ["bg", "Background colour (empty = from the light)", "color"],
   ]],
   ["Grid and selection", [
@@ -73,6 +76,8 @@ function applyOptions() {
   let look = false;  // the game look keeps its own lens, black background and no grid
   try { look = gameLook.on; } catch { /* during start-up (17-game-look.js not run yet) */ }
   document.body.style.zoom = options.uiScale / 100;
+  document.body.classList.toggle("no-model-marks", !options.modelMarks);
+  if (!options.instancing) try { instDisable(); } catch { /* during start-up (18-instancing.js not run yet) */ }
   if (!look) { camera.fov = options.fov; camera.updateProjectionMatrix(); }
   orbit.rotateSpeed = options.rotateSpeed; orbit.zoomSpeed = options.zoomSpeed * (options.invertZoom ? -1 : 1); orbit.panSpeed = options.panSpeed;
   orbit.mouseButtons = options.swapMouse ? { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN } : { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };

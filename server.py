@@ -1210,6 +1210,17 @@ def list_models(q, limit, own_only=False):
     return seen[:limit], len(seen)
 
 
+def _unsafe_models():
+    # models with the game's ClutterMaterial: the game scatters them as ground clutter and never places
+    # one in a map; placed as a map model they crash the graphics driver ("Present failed",
+    # DXGI_ERROR_DEVICE_REMOVED), so the model list shows them red with a warning
+    f = ROOT / "assets" / "unsafe_models.json"
+    return set(json.loads(f.read_text(encoding="utf-8"))) if f.exists() else set()
+
+
+UNSAFE_MODELS = _unsafe_models()
+
+
 MODINFO = PROJECT.parent / "editor_state" / "modinfo.json"
 PROJECTS = PROJECT.parent / "projects"          # stored projects that are not open
 CURRENT_PROJECT = PROJECT.parent / "current_project.txt"
@@ -1817,7 +1828,7 @@ EXPORTS = PROJECT.parent / "exports"
 
 
 def read_modinfo():
-    info = {"name": "D2REditor", "title": "", "version": "0.1.0", "author": "", "description": "", "website": ""}
+    info = {"name": "D2REditor", "title": "", "version": "0.1.0", "author": "", "description": "", "website": "", "zoom": ""}
     if MODINFO.exists():
         info.update(json.loads(MODINFO.read_text(encoding="utf-8")))
     return info
@@ -1849,6 +1860,8 @@ def write_modinfo(body):
 def project_check():
     """Problems that would make the exported mod break or look wrong, found before the export."""
     probs = []
+    tf = ROOT / "assets" / "tested_models.json"
+    tested = set(json.loads(tf.read_text(encoding="utf-8"))) if tf.exists() else set()
     pdir = PROJECT / "data/hd/env/preset"
     files = sorted(pdir.rglob("*.json")) if pdir.exists() else []
     if not files and not (PROJECT / "data").exists():
@@ -1869,10 +1882,21 @@ def project_check():
             w, h = preset_size(key)
         except Exception:  # noqa: BLE001
             w = h = None
-        missing, outside = set(), 0
+        missing, outside, crashing, untested = set(), 0, set(), set()
+        try:  # models the game's own version of the map has already: those never count as untested
+            orig = {(c.get("filename") or "").lower() for e in json.loads(read_asset(key, original=True)).get("entities", [])
+                    for c in e.get("components", []) if c.get("type") == "ModelDefinitionComponent"}
+        except Exception:  # noqa: BLE001  (a new map: no original)
+            orig = set()
         for e in ents:
             comps = {c.get("type"): c for c in e.get("components", [])}
             md = comps.get("ModelDefinitionComponent")
+            if md and md.get("filename") and not comps.get("TerrainDefinitionComponent"):
+                fl = md["filename"].lower()
+                if fl in UNSAFE_MODELS:
+                    crashing.add(md["filename"])
+                elif fl not in tested and fl not in orig and not fl.startswith("data/hd/env/preset/"):
+                    untested.add(md["filename"])
             if md and md.get("filename"):
                 try:
                     model_file(md["filename"], 0)
@@ -1892,6 +1916,11 @@ def project_check():
             probs.append({"level": "error", "text": f"{short}: {len(missing) - 5} more missing models"})
         if outside:
             probs.append({"level": "warn", "text": f"{short}: {outside} object(s) far outside the map"})
+        for m in sorted(crashing):
+            probs.append({"level": "error", "text": f"{short}: {m.split('/')[-1]} crashes the graphics driver in game (ground clutter model), remove it"})
+        if untested:
+            names = ", ".join(m.split("/")[-1] for m in sorted(untested)[:4]) + (" …" if len(untested) > 4 else "")
+            probs.append({"level": "warn", "text": f"{short}: {len(untested)} model(s) not tested in game yet: {names}"})
     ddir = PROJECT.parent / "editor_state" / "drafts"
     for d in sorted(ddir.glob("*.json")) if ddir.exists() else []:
         probs.append({"level": "warn", "text": "Unsaved draft (not exported): " + d.stem.replace("__", "/").replace("data/hd/env/preset/", "")})
@@ -1920,7 +1949,7 @@ def make_upload_zip(name, mod, info):
 EXPORT_MARK = "d2r-level-editor.json"  # in mods/<name>/: this folder is an editor export
 
 
-OWN_PLUGINS = ("d2r-fixed-seed.dll", "d2r-npc.dll", "d2r-world.dll")
+OWN_PLUGINS = ("d2r-fixed-seed.dll", "d2r-npc.dll", "d2r-world.dll", "d2r-camera.dll")
 
 
 def export_target_ok(mod):
@@ -2000,6 +2029,18 @@ def export_mod(name, info=None, make_zip=False):
     else:
         (pdir / "d2r-maps.dll").unlink(missing_ok=True)
         (pdir / "d2r-maps.ini").unlink(missing_ok=True)
+    # camera zoom in game (export dialog): the d2r-camera plugin, only when a zoom other than the game's is set
+    try:
+        zoom = float(str((info or read_modinfo()).get("zoom") or 0).replace(",", "."))
+    except ValueError:
+        zoom = 0.0
+    if 0 < zoom != 1 and (ROOT / "plugin" / "d2r-camera.dll").exists():
+        pdir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "plugin" / "d2r-camera.dll", pdir / "d2r-camera.dll")
+        (pdir / "d2r-camera.ini").write_text(f"; camera zoom: 1 = the game's view, smaller = farther away\nzoom={zoom:g}\n")
+    else:
+        (pdir / "d2r-camera.dll").unlink(missing_ok=True)
+        (pdir / "d2r-camera.ini").unlink(missing_ok=True)
     plugin = ROOT / "plugin" / "d2r-fixed-seed.dll"
     if plugin.exists():
         pdir = mod / "d2rloader" / "plugins"
@@ -2182,6 +2223,13 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/models":
                 items, total = list_models(q.get("q", ""), int(q.get("limit", "300")), q.get("own") == "1")
                 self.send(200, {"items": items, "total": total})
+            elif u.path == "/api/model_marks":
+                # tested: ran in game on a test map without a crash or a load error; unsafe: crash the driver
+                f = ROOT / "assets" / "tested_models.json"
+                cf = ROOT / "assets" / "clutter_models.json"  # ground clutter models (for biome clutter lists)
+                self.send(200, {"tested": json.loads(f.read_text(encoding="utf-8")) if f.exists() else [],
+                                "unsafe": sorted(UNSAFE_MODELS),
+                                "clutter": json.loads(cf.read_text(encoding="utf-8")) if cf.exists() else []})
             elif u.path == "/api/model":
                 lod = int(q.get("lod", "1"))
                 f = model_file(q["path"], lod)
@@ -2421,6 +2469,29 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(200, replace_preset(q["path"], q["source"]))
                 except ValueError as e:
                     self.send(400, {"error": str(e)})
+            elif u.path == "/api/biome":
+                # a biome with changed ground clutter (Ground clutter dialog); shared by every map of the biome
+                key = q["path"].replace("\\", "/").lower().lstrip("/")
+                if not re.fullmatch(r"data/hd/env/biome/[a-z0-9_]+\.json", key):
+                    self.drain()
+                    return self.send(400, {"error": "bad biome path"})
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                d = json.loads(body)
+                if not isinstance(d, dict) or "terrainDataUltra" not in d:
+                    return self.send(400, {"error": "not a biome"})
+                for tier in ("terrainDataUltra", "terrainDataHigh", "terrainDataMed", "terrainDataLow"):
+                    for layer in (d.get(tier) or {}).get("terrainLayers") or []:
+                        for c in layer.get("Clutter") or []:
+                            if c.get("ModelFilename") and not known_file(c["ModelFilename"].lower().replace(".model", "_lod0.model")):
+                                return self.send(400, {"error": f"unknown clutter model {c['ModelFilename']}"})
+                write_atomic(PROJECT / key, json.dumps(d, indent=1).encode("utf-8"))
+                self.send(200, {"saved": key})
+            elif u.path == "/api/biome/reset":
+                key = q["path"].replace("\\", "/").lower().lstrip("/")
+                if not re.fullmatch(r"data/hd/env/biome/[a-z0-9_]+\.json", key):
+                    return self.send(400, {"error": "bad biome path"})
+                (PROJECT / key).unlink(missing_ok=True)
+                self.send(200, {"reset": key})
             elif u.path == "/api/preset":
                 try:
                     key = preset_key(q["path"])

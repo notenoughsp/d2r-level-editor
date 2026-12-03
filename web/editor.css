@@ -361,3 +361,21 @@ label.snap-off { color: #e08a4a; }
 .npc-goods-head span.x { width: 1.8em; }
 .npc-goods-head { opacity: .7; font-size: 90%; }
 .npc-goods-row .goods-name { order: 9; flex-basis: 100%; opacity: .75; font-size: 90%; margin: -2px 0 3px 2px; }
+body:not(.no-model-marks) #model-list li.tested { color: #6fd36f; }
+body:not(.no-model-marks) #model-list li.untested { color: #e0c04a; }
+body:not(.no-model-marks) #model-list li.unsafe { color: #ff5a4f; }
+#model-list li .mark { margin-left: 4px; cursor: help; }
+body.no-model-marks #model-list li .mark { display: none; }
+#model-list li.tested .mark::after { content: "\2713"; }
+#model-list li.untested .mark::after { content: "\26A0"; }
+#model-list li.unsafe .mark::after { content: "\26D4"; }
+
+#model-tested-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; font-size: 90%; }
+#model-tested-row input { width: auto; margin: 0; }
+
+
+.cl-layer { border-top: 1px solid #333; padding: 6px 0; }
+.cl-head { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+.cl-row { display: flex; gap: 8px; align-items: center; margin: 2px 0 2px 12px; }
+.cl-row input[type=number], .cl-head input[type=number] { width: 56px; }
+.cl-model { min-width: 180px; }

@@ -54,7 +54,7 @@ $("#btn-redo").addEventListener("click", redo);
 $("#btn-top").addEventListener("click", toggleTopView);
 $("#btn-test").addEventListener("click", startTest);
 // ---------- export dialog: mod info, check, optional upload zip ----------
-const EXPORT_FIELDS = ["name", "title", "version", "author", "description", "website"];
+const EXPORT_FIELDS = ["name", "title", "version", "author", "description", "website", "zoom"];
 let checkRun = null;  // the running check: Export waits for it, so its errors are counted
 function runCheck() {
   checkRun = runCheckNow();
@@ -317,6 +317,8 @@ function countMaps() {
 
 let modelTimer = null;
 $("#model-cat").addEventListener("change", searchModels);
+$("#model-tested").checked = localStorage.getItem("modelTestedOnly") === "1";
+$("#model-tested").addEventListener("change", () => { localStorage.setItem("modelTestedOnly", $("#model-tested").checked ? "1" : "0"); searchModels(); });
 $("#model-filter").addEventListener("input", () => {
   clearTimeout(modelTimer);
   modelTimer = setTimeout(searchModels, 250);
@@ -329,6 +331,7 @@ function rememberModel(m) {
 let searchToken = 0;
 async function searchModels() {
   const token = ++searchToken;
+  await loadModelMarks();
   const q = $("#model-filter").value.trim().toLowerCase();
   const cat = $("#model-cat").value;
   let r;
@@ -346,9 +349,15 @@ async function searchModels() {
     r = await (await fetch(api("models", { limit: 2000, q, own: 1 }))).json();
   } else {
     // the server filters by text only; an area needs the full match list, narrowed here
-    const all = await (await fetch(api("models", { limit: cat ? 20000 : 400, q }))).json();
-    const items = cat ? all.items.filter((m) => m.startsWith(`data/hd/${cat}`)) : all.items;
-    r = cat ? { items: items.slice(0, 400), total: items.length } : all;
+    const testedOnly = $("#model-tested").checked;
+    const all = await (await fetch(api("models", { limit: cat || testedOnly ? 20000 : 400, q }))).json();
+    let items = cat ? all.items.filter((m) => m.startsWith(`data/hd/${cat}`)) : all.items;
+    if (testedOnly) items = items.filter((m) => modelMark(m) === "tested");
+    r = cat || testedOnly ? { items: items.slice(0, 400), total: items.length } : all;
+  }
+  if ($("#model-tested").checked && cat.startsWith("__")) {  // recent, favourites, this map, own models
+    const items = r.items.filter((m) => modelMark(m) === "tested");
+    r = { items, total: items.length };
   }
   if (token !== searchToken) return;  // a newer search is running
   $("#model-count").textContent = r.total > r.items.length ? `${r.total} models (first ${r.items.length})` : `${r.total} models`;
@@ -357,6 +366,8 @@ async function searchModels() {
   for (const m of r.items) {
     const li = document.createElement("li");
     li.title = m;
+    const mark = modelMark(m);
+    li.classList.add(mark);
     if (options.thumbs) {
       li.classList.add("with-thumb");
       const img = document.createElement("img");
@@ -367,6 +378,10 @@ async function searchModels() {
       thumbObserver.observe(img);
     }
     li.append(marked(m.replace("data/hd/", ""), q));
+    const badge = document.createElement("span");
+    badge.className = "mark";
+    badge.title = MODEL_MARK_TEXT[mark];
+    li.append(badge);
     li.onclick = (e) => {
       if (e.ctrlKey) return toggleFavModel(m);
       ul.querySelectorAll("li.active").forEach((x) => x.classList.remove("active"));

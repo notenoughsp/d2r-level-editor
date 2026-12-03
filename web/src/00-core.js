@@ -102,6 +102,7 @@ renderer.setAnimationLoop(() => {
   orbit.update();
   for (const b of selectionBoxes) b.update();
   keepMarkersUnscaled();
+  instSync();  // world matrices and the instanced model batches (18-instancing.js)
   renderView();  // with glow in the game look (17-game-look.js)
   updateFx();
   updateMixers();

@@ -1,5 +1,8 @@
 # Game-derived data: never published (made from the user's own game files)
-assets/
+assets/*
+!assets/tested_models.json
+!assets/unsafe_models.json
+!assets/clutter_models.json
 project/
 editor_state/
 settings.json

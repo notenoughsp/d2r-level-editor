@@ -95,7 +95,7 @@ def copy_app(dst):
     shutil.copy2(ROOT / "third_party" / "CascLib" / "build" / "CascLib.dll", casc)
     plugin = dst / "plugin"
     plugin.mkdir()
-    for f in ("d2r-fixed-seed.dll", "d2r-test-harness.dll", "d2r-npc.dll"):
+    for f in ("d2r-fixed-seed.dll", "d2r-test-harness.dll", "d2r-npc.dll", "d2r-camera.dll"):
         shutil.copy2(ROOT / "plugin" / f, plugin)
     copy_own_maps(dst)
     copy_licenses(dst)
@@ -145,6 +145,9 @@ def copy_data(dst):
     (dst / "assets").mkdir()
     if (ROOT / "assets" / "listing.tsv").exists():
         shutil.copy2(ROOT / "assets" / "listing.tsv", dst / "assets")
+    for name in ("unsafe_models.json", "tested_models.json", "clutter_models.json"):  # model list: hidden / green models
+        if (ROOT / "assets" / name).exists():
+            shutil.copy2(ROOT / "assets" / name, dst / "assets")
     if (ROOT / "assets" / "cache").exists():
         shutil.copytree(ROOT / "assets" / "cache", dst / "assets" / "cache")
 
