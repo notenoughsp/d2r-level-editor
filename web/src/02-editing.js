@@ -356,8 +356,14 @@ const MODEL_MARK_TEXT = {
 };
 async function loadModelMarks() {
   if (modelMarks) return;
-  const r = await fetch("/api/model_marks").then((x) => x.json()).catch(() => ({ tested: [], unsafe: [] }));
+  const r = await fetch("/api/model_marks").then((x) => x.json()).catch(() => null);
+  if (!r) return;  // no luck this time, bruh: the next search asks again instead of caching empty lists
   modelMarks = { tested: new Set(r.tested), unsafe: new Set(r.unsafe), clutter: r.clutter || [] };
+}
+// one ask before a driver-killer model goes on the map (place, scatter, scatter brush, replace)
+function confirmUnsafeModel(path) {
+  if (!options.modelWarnings || modelMark(path) !== "unsafe") return true;
+  return confirm(`${MODEL_MARK_TEXT.unsafe}\n\nUse it anyway?`);
 }
 function modelMark(path) {
   const p = path.toLowerCase();
@@ -368,7 +374,7 @@ function modelMark(path) {
 async function placeModel(modelPath, at = null) {
   if (!doc) return setStatus("Open a map first.");
   const mark = options.modelWarnings ? modelMark(modelPath) : "tested";
-  if (mark === "unsafe" && !confirm(`${MODEL_MARK_TEXT.unsafe}\n\nPlace it anyway?`)) return;
+  if (!confirmUnsafeModel(modelPath)) return;
   beginEdit();
   const base = modelPath.split("/").pop().replace(/\.model$/, "");
   const tgt = at || orbit.target;

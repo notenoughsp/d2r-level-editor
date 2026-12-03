@@ -1,8 +1,9 @@
 // ---------- ground clutter: grass, flowers, pebbles the game scatters on painted ground layers ----------
-// Placed as map models these clutter models crash the graphics driver; the game's own way is the biome:
-// every terrain layer has a clutter list and a density, and the game scatters the models wherever that
-// layer is painted (ground brush). The biome is shared by all maps that use it. Edits are made on the
-// Ultra tier and copied into the lower quality tiers on save. The editor view does not draw clutter.
+// Placed as map models these clutter models straight up kill the graphics driver; the legit way is the
+// biome: every terrain layer has a clutter list and a density, and the game scatters the models wherever
+// that layer is painted (ground brush). The biome is shared by all maps that use it. Edits happen on the
+// Ultra tier; on save only the layers you touched go into the lower tiers, and their densities keep the
+// game's own ratio, so low-quality settings stay light. The editor view doesn't draw clutter.
 const clutterDialog = document.createElement("div");
 clutterDialog.id = "clutter-dialog";
 clutterDialog.className = "dialog hidden";
@@ -19,6 +20,7 @@ clutterBtn.title = "Grass, flowers and pebbles the game scatters on the ground l
 $("#btn-revert").after(clutterBtn);
 
 let clutterBiome = null, clutterPath = "";
+let clutterTouched = new Set(), clutterOrig = [];  // layers changed in the dialog, Ultra densities as loaded
 const TIERS = ["terrainDataUltra", "terrainDataHigh", "terrainDataMed", "terrainDataLow"];
 const clName = (m) => m.split("/").pop().replace(/\.model$/, "");
 
@@ -28,13 +30,18 @@ async function openClutter() {
   clutterBiome = await fetch(api("preset", { path: clutterPath })).then((r) => r.json()).catch(() => null);
   if (!clutterBiome?.terrainDataUltra) return setStatus("The biome could not be read.");
   await loadModelMarks();
+  clutterLoaded();
   renderClutter();
   clutterDialog.classList.remove("hidden");
+}
+function clutterLoaded() {
+  clutterTouched = new Set();
+  clutterOrig = (clutterBiome.terrainDataUltra.terrainLayers || []).map((l) => l.ClutterDensity ?? 0);
 }
 function renderClutter() {
   const body = $("#cl-body");
   const layers = clutterBiome.terrainDataUltra.terrainLayers || [];
-  const choices = [...modelMarks.clutter].sort((a, b) => clName(a).localeCompare(clName(b)));
+  const choices = [...(modelMarks?.clutter || [])].sort((a, b) => clName(a).localeCompare(clName(b)));
   body.innerHTML = `<p class="hint">Biome <b>${clutterPath.split("/").pop()}</b>: the changes count for <b>every map</b> with this biome.
     The game scatters these models wherever a layer is painted (ground brush); the editor view does not show them.</p>`;
   layers.forEach((l, i) => {
@@ -43,7 +50,7 @@ function renderClutter() {
     const tex = (l.Albedo || "").split("/").pop().replace(/_ALB\.texture$/i, "");
     box.innerHTML = `<div class="cl-head"><b>Layer ${i}</b> ${tex}
       <label title="How much clutter this layer gets overall">Density <input type="number" min="0" max="5" step="0.01" class="cl-dens" value="${l.ClutterDensity ?? 0}"></label></div>`;
-    box.querySelector(".cl-dens").onchange = (e) => { l.ClutterDensity = Math.max(0, +e.target.value || 0); };
+    box.querySelector(".cl-dens").onchange = (e) => { l.ClutterDensity = Math.max(0, +e.target.value || 0); clutterTouched.add(i); };
     const list = document.createElement("div");
     for (const [k, c] of (l.Clutter || []).entries()) {
       const row = document.createElement("div");
@@ -52,10 +59,10 @@ function renderClutter() {
         <label title="Share of this model in the layer's clutter">Share <input type="number" min="0" max="5" step="0.01" class="cl-d" value="${c.Density ?? 0.2}"></label>
         <label title="Smallest and largest size">Size <input type="number" min="0.05" max="5" step="0.05" class="cl-s0" value="${c.Scale?.x ?? 1}"> – <input type="number" min="0.05" max="5" step="0.05" class="cl-s1" value="${c.Scale?.y ?? 1}"></label>
         <button class="cl-del" title="Remove this model from the layer">✕</button>`;
-      row.querySelector(".cl-d").onchange = (e) => { c.Density = Math.max(0, +e.target.value || 0); };
-      row.querySelector(".cl-s0").onchange = (e) => { c.Scale = { ...(c.Scale || { y: 1 }), x: Math.max(0.05, +e.target.value || 1) }; };
-      row.querySelector(".cl-s1").onchange = (e) => { c.Scale = { ...(c.Scale || { x: 1 }), y: Math.max(0.05, +e.target.value || 1) }; };
-      row.querySelector(".cl-del").onclick = () => { l.Clutter.splice(k, 1); renderClutter(); };
+      row.querySelector(".cl-d").onchange = (e) => { c.Density = Math.max(0, +e.target.value || 0); clutterTouched.add(i); };
+      row.querySelector(".cl-s0").onchange = (e) => { c.Scale = { ...(c.Scale || { y: 1 }), x: Math.max(0.05, +e.target.value || 1) }; clutterTouched.add(i); };
+      row.querySelector(".cl-s1").onchange = (e) => { c.Scale = { ...(c.Scale || { x: 1 }), y: Math.max(0.05, +e.target.value || 1) }; clutterTouched.add(i); };
+      row.querySelector(".cl-del").onclick = () => { l.Clutter.splice(k, 1); clutterTouched.add(i); renderClutter(); };
       list.append(row);
     }
     const add = document.createElement("div");
@@ -65,7 +72,10 @@ function renderClutter() {
     const b = document.createElement("button");
     b.textContent = "Add";
     b.title = "Add this clutter model to the layer";
+    b.disabled = !choices.length;  // no clutter list loaded: nothing to add (never an empty model path)
     b.onclick = () => {
+      if (!sel.value) return;
+      clutterTouched.add(i);
       l.Clutter = l.Clutter || [];
       l.Clutter.push({ type: "Clutter", name: "", ModelFilename: sel.value, Density: 0.2, Scale: { x: 0.8, y: 1.2 }, Sink: { x: 0, y: 0 }, RotationMax: 180, IsFloorModel: false });
       renderClutter();
@@ -81,8 +91,9 @@ async function saveClutter() {
     const layers = clutterBiome[tier]?.terrainLayers || [];
     layers.forEach((l, i) => {
       const src = ultra[i];
-      if (!src) return;
-      l.ClutterDensity = src.ClutterDensity;
+      if (!src || !clutterTouched.has(i)) return;  // untouched layers keep the game's tier tuning
+      const was = clutterOrig[i], own = l.ClutterDensity ?? 0;
+      l.ClutterDensity = tier === "terrainDataUltra" || !was ? src.ClutterDensity : Math.round(own * (src.ClutterDensity / was) * 1000) / 1000;
       l.Clutter = (src.Clutter || []).map((c, k) => ({ ...JSON.parse(JSON.stringify(c)), name: `${l.name || "layer" + i}_Clutter_${k}` }));
     });
   }
@@ -100,6 +111,7 @@ async function resetClutter() {
   if (!confirm("Use the game's ground clutter of this biome again? Your clutter changes of this biome are dropped.")) return;
   await postJSON("biome/reset", { path: clutterPath });
   clutterBiome = await fetch(api("preset", { path: clutterPath })).then((r) => r.json());
+  clutterLoaded();
   renderClutter();
   setStatus("Ground clutter: back to the game's");
 }

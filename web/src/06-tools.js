@@ -96,6 +96,7 @@ function scatterSettings() {
 async function scatter(center, inStroke = false) {
   if (!doc) return setStatus("Open a map first.");
   if (!previewPath) return setStatus("Choose a model in the list first");
+  if (!inStroke && !confirmUnsafeModel(previewPath)) return;
   const o = scatterSettings();
   const c = center || orbit.target;
   if (!inStroke) beginEdit();
@@ -222,6 +223,7 @@ async function replaceWithPreview() {
   if (!previewPath) return setStatus("Choose a model in the list first");
   const targets = selection.filter((o) => comp(o.userData.entity, "ModelDefinitionComponent"));
   if (!targets.length) return setStatus("The selection has no models");
+  if (!confirmUnsafeModel(previewPath)) return;
   beginEdit();
   addDependency(previewPath);
   rememberModel(previewPath);
@@ -564,6 +566,7 @@ $("#group-del").addEventListener("click", () => {
 // ---------- scatter brush: paint copies of the preview model with the left mouse button ----------
 let brushOn = false, brushStroke = null;
 function toggleScatterBrush() {
+  if (!brushOn && previewPath && !confirmUnsafeModel(previewPath)) return;
   brushOn = !brushOn;
   $("#sc-brush").classList.toggle("active", brushOn);
   setStatus(brushOn ? "Scatter brush: paint with the left mouse button (Esc ends it)" : "Scatter brush off");

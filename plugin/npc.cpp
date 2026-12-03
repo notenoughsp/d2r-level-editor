@@ -493,7 +493,7 @@ bool EntryMatches(const char* label, const char* want) {
 
 // Choosing an entry of the open NPC menu as a click does (NpcDialogPanel.cpp, 0x2BB030 on
 // "DialogMessage:ListItemClicked"): the menu's option list (0x2B9E90 with its hash, count at +0x1C;
-// 0x90-byte entries from +0x20: the entry's name inline at +0x30 ("talk", "trade", "cancel", entry 0
+// 0x90-byte entries from +0x20: the entry's name inline at +0x10 ("talk", "trade", "cancel", entry 0
 // is the NPC's name), its callback at +0x90), the chosen index stored in the UI data (0x109A30), the
 // callback, then the panel's "handled" step (0x843FC0). The Trade entry's callback is 0x112F30; the
 // older 0x112C80 opened the store window without goods (seen 2026-12-02).
@@ -515,7 +515,7 @@ bool ClickMenuEntry(const char* name) {
         std::memcpy(label, entry + 0x10, 16);
         if (!EntryMatches(label, name)) continue;
         const auto fn = *reinterpret_cast<EntryFn*>(entry + 0x90);
-        if (!fn) break;
+        if (!fn) continue;  // entry 0 is the NPC's own name (no callback): keep looking, a name like "Torvald the Trader" matches too
         std::uint64_t index = static_cast<std::uint32_t>(i);
         reinterpret_cast<SetFn>(Base + 0x109A30)(ui, 0xa3e4b0a1ad824bd4ULL, &index);
         Log("test action: menu entry %d (%s) chosen like a click, callback %llx", i, label,

@@ -1210,15 +1210,20 @@ def list_models(q, limit, own_only=False):
     return seen[:limit], len(seen)
 
 
-def _unsafe_models():
-    # models with the game's ClutterMaterial: the game scatters them as ground clutter and never places
-    # one in a map; placed as a map model they crash the graphics driver ("Present failed",
-    # DXGI_ERROR_DEVICE_REMOVED), so the model list shows them red with a warning
+_unsafe_cache = (None, set())
+
+
+def unsafe_models():
+    # driver killers: mostly the game's ClutterMaterial models, which the game only scatters as ground
+    # clutter and never places in a map; placed as a map model they bust the graphics driver ("Present
+    # failed", DXGI_ERROR_DEVICE_REMOVED), so the model list shows them red with a warning. Read again
+    # when the file changes (the model test runner adds culprits while the editor runs)
+    global _unsafe_cache
     f = ROOT / "assets" / "unsafe_models.json"
-    return set(json.loads(f.read_text(encoding="utf-8"))) if f.exists() else set()
-
-
-UNSAFE_MODELS = _unsafe_models()
+    stamp = f.stat().st_mtime if f.exists() else None
+    if stamp != _unsafe_cache[0]:
+        _unsafe_cache = (stamp, set(json.loads(f.read_text(encoding="utf-8"))) if f.exists() else set())
+    return _unsafe_cache[1]
 
 
 MODINFO = PROJECT.parent / "editor_state" / "modinfo.json"
@@ -1862,6 +1867,7 @@ def project_check():
     probs = []
     tf = ROOT / "assets" / "tested_models.json"
     tested = set(json.loads(tf.read_text(encoding="utf-8"))) if tf.exists() else set()
+    unsafe = unsafe_models()
     pdir = PROJECT / "data/hd/env/preset"
     files = sorted(pdir.rglob("*.json")) if pdir.exists() else []
     if not files and not (PROJECT / "data").exists():
@@ -1891,13 +1897,15 @@ def project_check():
         for e in ents:
             comps = {c.get("type"): c for c in e.get("components", [])}
             md = comps.get("ModelDefinitionComponent")
-            if md and md.get("filename") and not comps.get("TerrainDefinitionComponent"):
+            if md and isinstance(md.get("filename"), str) and md["filename"] and not comps.get("TerrainDefinitionComponent"):
                 fl = md["filename"].lower()
-                if fl in UNSAFE_MODELS:
+                if fl in unsafe:
                     crashing.add(md["filename"])
                 elif fl not in tested and fl not in orig and not fl.startswith("data/hd/env/preset/"):
                     untested.add(md["filename"])
-            if md and md.get("filename"):
+            if md and md.get("filename") and not isinstance(md["filename"], str):
+                probs.append({"level": "error", "text": f"{short}: object {e.get('name', '?')} has a broken model name"})
+            elif md and md.get("filename"):
                 try:
                     model_file(md["filename"], 0)
                 except FileNotFoundError:
@@ -2228,7 +2236,7 @@ class Handler(BaseHTTPRequestHandler):
                 f = ROOT / "assets" / "tested_models.json"
                 cf = ROOT / "assets" / "clutter_models.json"  # ground clutter models (for biome clutter lists)
                 self.send(200, {"tested": json.loads(f.read_text(encoding="utf-8")) if f.exists() else [],
-                                "unsafe": sorted(UNSAFE_MODELS),
+                                "unsafe": sorted(unsafe_models()),
                                 "clutter": json.loads(cf.read_text(encoding="utf-8")) if cf.exists() else []})
             elif u.path == "/api/model":
                 lod = int(q.get("lod", "1"))
@@ -2480,10 +2488,22 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(d, dict) or "terrainDataUltra" not in d:
                     return self.send(400, {"error": "not a biome"})
                 for tier in ("terrainDataUltra", "terrainDataHigh", "terrainDataMed", "terrainDataLow"):
-                    for layer in (d.get(tier) or {}).get("terrainLayers") or []:
-                        for c in layer.get("Clutter") or []:
-                            if c.get("ModelFilename") and not known_file(c["ModelFilename"].lower().replace(".model", "_lod0.model")):
-                                return self.send(400, {"error": f"unknown clutter model {c['ModelFilename']}"})
+                    td = d.get(tier)
+                    if td is None:
+                        continue
+                    layers = td.get("terrainLayers") or [] if isinstance(td, dict) else None
+                    if not isinstance(layers, list) or not all(isinstance(x, dict) for x in layers):
+                        return self.send(400, {"error": f"{tier}: terrain layers expected"})
+                    for layer in layers:
+                        clutter = layer.get("Clutter") or []
+                        if not isinstance(clutter, list) or not all(isinstance(c, dict) for c in clutter):
+                            return self.send(400, {"error": f"{tier}: a clutter list expected"})
+                        for c in clutter:
+                            m = c.get("ModelFilename")
+                            # every clutter entry needs a real game model, an empty path never goes into a mod
+                            if not isinstance(m, str) or not m.lower().endswith(".model") \
+                                    or not known_file(m.lower().replace("\\", "/")[:-6] + "_lod0.model"):
+                                return self.send(400, {"error": f"unknown clutter model {m!r}"})
                 write_atomic(PROJECT / key, json.dumps(d, indent=1).encode("utf-8"))
                 self.send(200, {"saved": key})
             elif u.path == "/api/biome/reset":

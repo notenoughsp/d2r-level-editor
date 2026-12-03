@@ -41,11 +41,9 @@ function loadModel(path) {
 }
 
 // The parts inside a placed model never move against the model (the entity's group moves): their
-// matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town). Their world
-// matrices are skipped in the per-frame update too; a moved entity group still updates them (three.js
-// forces the children of a changed parent)
+// matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town)
 function freezeParts(obj) {
-  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o !== obj) o.matrixWorldAutoUpdate = false; });
+  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   return obj;
 }
 

@@ -1,10 +1,10 @@
-// d2r-camera: D2RLoader plugin that sets the game camera's zoom, also out further than the game allows.
+// d2r-camera: D2RLoader plugin that sets the game camera's zoom, yo, also way farther out than the game allows.
 //
 // How the game does it (D2RLoader 1.3.1-beta embedded game, see d2r-re catalog):
 //   RVA 0x7BD350 (camera_translation.cpp) writes the zoom into camera+0x28 and hands that to
 //   RVA 0xED71F0 (float* zoom, float dt), which eases the camera towards it. The zoom is 1.0 with mouse
 //   and keyboard; only in controller mode the game takes cameraZoomSetting of controllersettings.json,
-//   clamped to 1.0 .. 2.25 (bigger = closer). This plugin writes its own zoom before 0xED71F0 runs, in
+//   clamped to 1.0 .. 2.25 (bigger = closer), so no zooming out at all, bruh. This plugin writes its own zoom before 0xED71F0 runs, in
 //   every mode and without the clamp, so values below 1 zoom out.
 //
 // Config: d2r-camera.ini next to the DLL (written by the editor export):
