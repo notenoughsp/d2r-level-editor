@@ -42,10 +42,10 @@ function loadModel(path, level = lod) {  // level: another LOD than the view's, 
 
 // The parts inside a placed model never move against the model (the entity's group moves): their
 // matrices are computed once instead of every frame (about 11 000 nodes in the act 1 town). Their world
-// matrices are skipped in the per-frame update too: a moved entity group forces its whole subtree, and
-// unmoved nodes don't mark themselves dirty any more (00-core.js)
+// matrices stay automatic: three.js skips the world matrix of a node with matrixWorldAutoUpdate off even
+// when its parent forces it, so turning that off left every model part at the map's origin (busted!).
 function freezeParts(obj) {
-  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; if (o !== obj) o.matrixWorldAutoUpdate = false; });
+  obj.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   return obj;
 }
 
