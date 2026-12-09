@@ -10,14 +10,23 @@ import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 // ~24 000 nodes through a matrix update each frame (a quarter of the frame time, bruh). Now a node only
 // says "dirty" when its own transform really changed, or it just got a new parent; a moved parent still
 // forces its whole subtree as before, so nothing can end up in the wrong place.
+// Catch: updateWorldMatrix(x, false) (the selection box's Box3, the gizmo) already pulls a moved node's new
+// matrix in without touching its kids, so the next frame saw "no change" and the model's parts stayed
+// put while only its box moved (busted drag, 0.12.0). Such a node now stays dirty for the next frame.
 {
-  const update = THREE.Object3D.prototype.updateMatrix, add = THREE.Object3D.prototype.add, prev = new THREE.Matrix4();
-  THREE.Object3D.prototype.updateMatrix = function () {
+  const P = THREE.Object3D.prototype;
+  const update = P.updateMatrix, updateWorld = P.updateWorldMatrix, add = P.add, prev = new THREE.Matrix4();
+  P.updateMatrix = function () {
     prev.copy(this.matrix);
-    const was = this.matrixWorldNeedsUpdate;
+    const was = this.matrixWorldNeedsUpdate || this.__kidsStale;
     update.call(this);
     if (this.__matrixSeen && !was && this.matrix.equals(prev)) this.matrixWorldNeedsUpdate = false;
     this.__matrixSeen = true;
+    this.__kidsStale = false;
+  };
+  P.updateWorldMatrix = function (updateParents, updateChildren) {
+    updateWorld.call(this, updateParents, updateChildren);
+    if (!updateChildren && this.children.length) this.__kidsStale = true;
   };
   THREE.Object3D.prototype.add = function (...objs) {
     for (const o of objs) if (o && o.isObject3D) { o.__matrixSeen = false; o.matrixWorldNeedsUpdate = true; }
