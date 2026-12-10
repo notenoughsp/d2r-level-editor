@@ -562,7 +562,7 @@ function updateSceneInfo() {
   updateTitle();
   const shortName = presetPath ? presetPath.replace("data/hd/env/preset/", "") : doc.name;
   $("#scene-info").innerHTML = `<b>${escHtml(shortName)}</b><br>${doc.entities.length} objects: ${models} models, ${helpers} helper objects<br>` +
-    `Biome: ${escHtml(doc.biomeFilename || "-")}<br>${dirty ? "<span style='color:#c7a35a'>unsaved</span>" : "saved"}`;
+    `Biome: ${escHtml(doc.biomeFilename || "-")}<br>${dirty ? "<span style='color:var(--accent)'>unsaved</span>" : "saved"}`;
 }
 
 // a text with the search hit marked (case ignored)

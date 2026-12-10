@@ -2,7 +2,7 @@
 const OPTION_DEFAULTS = {
   uiScale: 100, fov: 45, rotateSpeed: 1, zoomSpeed: 1, panSpeed: 1, damping: false, showGrid: true, gridStep: 5,
   autosave: 60, undoSteps: 100, labels: true, labelScale: 0.6, hoverInfo: true, previewSpin: true, statusFade: 8,
-  confirmDelete: 20, dupOffset: 2, minimapSize: 220, renderScale: 100, selColor: "#ffd400", bg: "", checkUpdates: true,
+  confirmDelete: 20, dupOffset: 2, minimapSize: 220, renderScale: 100, selColor: "#ffd400", bg: "", theme: "sanctuary", checkUpdates: true,
   maxListEntries: 1500, tooltips: true, thumbs: true, effects: true, stamps: true, animations: true, figures: true, figureScale: 1, walkPaths: true, reopen: true, zoomToCursor: true,
   hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, fpsCap: 0, autoCollision: true, placeGhost: true, farLod: true, freeModels: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
 };
@@ -11,6 +11,8 @@ if (!options.v2) { options.damping = false; options.v2 = true; localStorage.setI
 if (!options.v3) { if (options.labelScale === 1) options.labelScale = 0.6; options.v3 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smaller names since 0.6
 const OPTION_FORM = [
   ["Interface", [
+    ["theme", "Colour theme", "choice", [["sanctuary", "Sanctuary (dark gold)"], ["blood", "Blood (dark red)"], ["frost", "Frost (dark blue)"],
+      ["venom", "Venom (dark green)"], ["ash", "Ash (dark grey)"], ["parchment", "Parchment (light)"]]],
     ["uiScale", "Size of the interface (%)", "number", 70, 160, 5],
     ["tooltips", "Show tooltips", "check"],
     ["statusFade", "Status messages fade after (s, 0 = never)", "number", 0, 120, 1],
@@ -100,6 +102,8 @@ function applyOptions() {
     const g = new THREE.GridHelper(1000, div, 0x3a3326, 0x221f19);
     grid.geometry.dispose(); grid.geometry = g.geometry; grid.userData.div = div;
   }
+  document.documentElement.dataset.theme = options.theme;
+  localStorage.setItem("theme", options.theme);  // read by index.html before the page draws (no flash of the old colours)
   renderer.setPixelRatio(window.devicePixelRatio * options.renderScale / 100);
   resize();
   if (look) { /* stays black; the light comes from the game's files */ }
@@ -139,7 +143,7 @@ function renderOptions() {
       else Object.assign(inp, { type: "number", min, max, step, value: options[key] });
       inp.addEventListener("change", () => {
         const n = inp.value.trim() === "" ? NaN : +inp.value;  // 0 is a real value (0 = off, never)
-        options[key] = kind === "check" ? inp.checked : kind === "color" ? inp.value : kind === "choice" ? +inp.value : Math.max(min, Math.min(max, Number.isFinite(n) ? n : OPTION_DEFAULTS[key]));
+        options[key] = kind === "check" ? inp.checked : kind === "color" ? inp.value : kind === "choice" ? (typeof OPTION_DEFAULTS[key] === "number" ? +inp.value : inp.value) : Math.max(min, Math.min(max, Number.isFinite(n) ? n : OPTION_DEFAULTS[key]));
         localStorage.setItem("options", JSON.stringify(options));
         applyOptions();
       });
