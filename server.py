@@ -589,6 +589,9 @@ def preset_info(preset_path):
     m = re.match(r"data/hd/env/preset/(.+)\.json$", key)
     rows = _preset_index.get(m.group(1) + ".ds1", []) if m else []
     shared = any(r["levelId"] == 0 for r in rows) or len({r["levelId"] for r in rows}) > 1
+    own = own_maps().get(preset_path)
+    if own and rows:  # an own map: its own name, not the level's string key (OwnMap201)
+        rows = [dict(r, level=own.get("name") or r["level"]) for r in rows]
     return {"rows": rows, "shared": shared, "known": bool(rows)}
 
 
@@ -1471,6 +1474,98 @@ def new_map(body):
     return {"path": path, "size": [width, height], "files": files}
 
 
+def live_own_maps():
+    """The own maps whose map file is still in the project (a map can be reset or deleted by hand)."""
+    return {p: m for p, m in own_maps().items() if (PROJECT / p).is_file() and m.get("size")}
+
+
+def own_map_list():
+    """The own maps with their names, sizes and stairs (the editor's "Stairs to other maps" box)."""
+    live = live_own_maps()
+    return {"maps": [{"path": p, "name": m.get("name") or p.rsplit("/", 1)[-1][:-5], "size": m.get("size"),
+                      "links": [l for l in m.get("links", []) if l.get("to") in live]} for p, m in sorted(live.items())]}
+
+
+def _stairs_cells(tile):
+    return {(tile[0], tile[1]), (tile[0] + 1, tile[1])}
+
+
+def free_stairs_tile(size, taken, start):
+    """The tile nearest to start where stairs (two tiles side by side) fit inside the map, a tile away from
+    other stairs and not on the waypoint in the middle of the map (taken: cells of the other stairs)."""
+    w, h = size
+    cx, cy = w // 2, h // 2
+    taken = {(a + dx, b + dy) for a, b in taken for dx in (-1, 0, 1) for dy in (-1, 0, 1)}  # a tile of room between stairs
+    for r in range(max(w, h)):
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if max(abs(dx), abs(dy)) != r:
+                    continue
+                x, y = start[0] + dx, start[1] + dy
+                cells = _stairs_cells((x, y))
+                if (0 <= x < w - 1 and 0 <= y < h and not cells & taken
+                        and not any(abs(a - cx) <= 1 and abs(b - cy) <= 1 for a, b in cells)):
+                    return [x, y]
+    raise ValueError("No free place for stairs in the map.")
+
+
+def save_own_map_links(body):
+    """Stairs of one own map to other own maps: [{tile: [x, y], to: path, dir: down|up}]. Stairs always
+    come in pairs (a warp into a map without stairs back crashes the game), so the other map gets
+    stairs back (near its middle, the other way) when it has none, and loses them with these."""
+    maps, live = own_maps(), live_own_maps()
+    path = body.get("path")
+    if path not in live:
+        raise ValueError("Stairs only go between own maps (New map dialog).")
+    if not isinstance(body.get("links", []), list) or not all(isinstance(l, dict) for l in body.get("links", [])):
+        raise ValueError("links: a list of stairs is expected.")
+    w, h = maps[path]["size"]
+    links, seen, taken = [], set(), set()
+    for link in body.get("links", []):
+        to = link.get("to")
+        if to not in live:  # stairs to a map that was removed: they go (else nothing here could be saved)
+            continue
+        if to == path or to in seen:
+            raise ValueError("Each stairs needs another own map, and one map only once.")
+        tile = link.get("tile") or []
+        if not isinstance(tile, list):
+            raise ValueError("Stairs tile: [x, y] is expected.")
+        if len(tile) == 2:
+            x, y = (whole_number(v, 0, "tile") for v in tile)
+            if not (0 <= x < w - 1 and 0 <= y < h):
+                raise ValueError(f"Stairs tile {x},{y} is outside the map ({w} x {h} tiles; the stairs take two tiles side by side).")
+            if _stairs_cells((x, y)) & taken:  # on other stairs: the nearest free spot instead
+                x, y = free_stairs_tile((w, h), taken, (x, y))
+        else:  # no tile given (the plan's Shift + drag): a free spot near the middle
+            x, y = free_stairs_tile((w, h), taken, (w // 2 - 3, h // 2))
+        links.append({"tile": [x, y], "to": to, "dir": "up" if link.get("dir") == "up" else "down"})
+        taken |= _stairs_cells((x, y))
+        seen.add(to)
+    if len(links) > 8:
+        raise ValueError("At most 8 stairs per map.")
+    old = {l.get("to") for l in maps[path].get("links", [])}
+    for to in old - seen:  # stairs gone here: their way back goes too
+        if to in maps:
+            maps[to]["links"] = [l for l in maps[to].get("links", []) if l.get("to") != path]
+    added = []
+    for l in links:
+        back = maps[l["to"]].setdefault("links", [])
+        other = "down" if l["dir"] == "up" else "up"  # the way back always goes the other way
+        mine = next((b for b in back if b.get("to") == path), None)
+        if mine:
+            mine["dir"] = other
+        else:
+            if len(back) >= 8:
+                raise ValueError(f"{maps[l['to']].get('name') or l['to']} has 8 stairs already.")
+            tw, th = maps[l["to"]]["size"]
+            busy = set().union(*(_stairs_cells(b["tile"]) for b in back)) if back else set()
+            back.append({"tile": free_stairs_tile((tw, th), busy, (tw // 2 + 2, th // 2)), "to": path, "dir": other})
+            added.append(l["to"])
+    maps[path]["links"] = links
+    write_atomic(OWN_MAPS_FILE, json.dumps(maps, indent=1).encode())
+    return {**own_map_list(), "added_back": added}
+
+
 OWN_MAPS_IDS = PROJECT.parent / "editor_state" / "own_maps_ids.json"
 
 
@@ -2224,6 +2319,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, new_map_options())
             elif u.path == "/api/ownmaps/recipe":
                 self.send(200, own_maps_recipe())
+            elif u.path == "/api/ownmaps":
+                self.send(200, own_map_list())
             elif u.path == "/api/presets":
                 self.send(200, list_presets())
             elif u.path == "/api/kits":
@@ -2520,6 +2617,12 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.body_json()
                 try:
                     self.send(200, save_own_maps_recipe(body))
+                except ValueError as e:
+                    self.send(400, {"error": str(e)})
+            elif u.path == "/api/ownmaps/links":
+                body = self.body_json()
+                try:
+                    self.send(200, save_own_map_links(body))
                 except ValueError as e:
                     self.send(400, {"error": str(e)})
             elif u.path == "/api/newmap":

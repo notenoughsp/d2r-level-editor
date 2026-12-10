@@ -12,21 +12,32 @@ import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 // forces its whole subtree as before, so nothing can end up in the wrong place.
 // Catch: updateWorldMatrix(x, false) (the selection box's Box3, the gizmo) already pulls a moved node's new
 // matrix in without touching its kids, so the next frame saw "no change" and the model's parts stayed
-// put while only its box moved (busted drag, 0.12.0). Such a node now stays dirty for the next frame.
+// put while only its box moved (busted drag, 0.12.0). Such a node is marked "kids stale", and the mark
+// only goes once the frame's updateMatrixWorld has really pushed it into the kids (any other updateMatrix
+// in between, like the next selection box update, must not eat it).
 {
   const P = THREE.Object3D.prototype;
-  const update = P.updateMatrix, updateWorld = P.updateWorldMatrix, add = P.add, prev = new THREE.Matrix4();
+  const update = P.updateMatrix, updateWorld = P.updateWorldMatrix, updateMW = P.updateMatrixWorld, add = P.add;
+  const prev = new THREE.Matrix4();
   P.updateMatrix = function () {
     prev.copy(this.matrix);
-    const was = this.matrixWorldNeedsUpdate || this.__kidsStale;
+    const was = this.matrixWorldNeedsUpdate;
     update.call(this);
     if (this.__matrixSeen && !was && this.matrix.equals(prev)) this.matrixWorldNeedsUpdate = false;
     this.__matrixSeen = true;
-    this.__kidsStale = false;
+  };
+  P.updateMatrixWorld = function (force) {
+    if (this.__kidsStale) { this.__kidsStale = false; force = true; }
+    return updateMW.call(this, force);
   };
   P.updateWorldMatrix = function (updateParents, updateChildren) {
+    // only when the node really moved: getWorldPosition runs this on all parents up to the map's root,
+    // and a root marked every frame would drag all its nodes through the update again. Each node keeps
+    // its own "before" matrix: the parents' calls run in between (updateParents)
+    const watch = !updateChildren && this.children.length;
+    if (watch) (this.__worldBefore ||= new THREE.Matrix4()).copy(this.matrixWorld);
     updateWorld.call(this, updateParents, updateChildren);
-    if (!updateChildren && this.children.length) this.__kidsStale = true;
+    if (watch && !this.matrixWorld.equals(this.__worldBefore)) this.__kidsStale = true;
   };
   THREE.Object3D.prototype.add = function (...objs) {
     for (const o of objs) if (o && o.isObject3D) { o.__matrixSeen = false; o.matrixWorldNeedsUpdate = true; }
@@ -139,7 +150,9 @@ renderer.setAnimationLoop(() => {
   for (const b of selectionBoxes) b.update();
   keepMarkersUnscaled();
   instSync();  // world matrices and the instanced model batches (18-instancing.js)
+  perfBegin();  // performance panel (26-performance.js)
   renderView();  // with glow in the game look (17-game-look.js)
+  perfEnd();
   updateFx();
   updateMixers();
   updateMapLights();

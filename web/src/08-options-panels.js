@@ -4,7 +4,7 @@ const OPTION_DEFAULTS = {
   autosave: 60, undoSteps: 100, labels: true, labelScale: 0.6, hoverInfo: true, previewSpin: true, statusFade: 8,
   confirmDelete: 20, dupOffset: 2, minimapSize: 220, renderScale: 100, selColor: "#ffd400", bg: "", checkUpdates: true,
   maxListEntries: 1500, tooltips: true, thumbs: true, effects: true, stamps: true, animations: true, figures: true, figureScale: 1, walkPaths: true, reopen: true, zoomToCursor: true,
-  hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, fpsCap: 0, autoCollision: true, placeGhost: true, farLod: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
+  hoverBox: true, waypointModel: true, modelMarks: true, modelWarnings: true, instancing: true, fpsCap: 0, autoCollision: true, placeGhost: true, farLod: true, freeModels: true, gizmoSize: 1, showFps: false, shotDouble: false, invertZoom: false, swapMouse: false, smoothFly: true, viewArrows: false, crosshair: false, helperSize: 1, showBorder: true,
 };
 let options = { ...OPTION_DEFAULTS, ...stored("options", {}) };
 if (!options.v2) { options.damping = false; options.v2 = true; localStorage.setItem("options", JSON.stringify(options)); }  // smoothing off since 0.5.1
@@ -37,6 +37,7 @@ const OPTION_FORM = [
     ["swapMouse", "Right mouse pans, middle mouse turns", "check"],
     ["showFps", "Frames per second in the status bar", "check"],
     ["farLod", "Simpler versions of repeated models far from the camera (faster)", "check"],
+    ["freeModels", "Free the models of maps closed earlier (less graphics memory; going back loads them again)", "check"],
     ["fpsCap", "Frame rate limit (less GPU work and heat)", "choice", [[0, "No limit"], [60, "60 fps"], [90, "90 fps"], [120, "120 fps"]]],
     ["shotDouble", "Screenshots at double resolution", "check"],
     ["renderScale", "Render resolution (%, lower = faster)", "number", 25, 200, 5],

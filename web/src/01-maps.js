@@ -6,6 +6,7 @@ const cacheAdd = THREE.Cache.add.bind(THREE.Cache);
 THREE.Cache.add = (key, file) => { if (String(key).includes("/api/texture")) cacheAdd(key, file); };
 const loader = new GLTFLoader();
 const modelCache = new Map();
+const modelLoaded = new Map();  // the same keys, the finished model scenes
 const ASSET_VERSION = 6; // bump when the server-side model conversion changes (busts browser caches)
 let lod = 1;
 
@@ -33,6 +34,7 @@ function loadModel(path, level = lod) {  // level: another LOD than the view's, 
         g.scene.traverse((o) => {
           if (o.isMesh && o.material && o.material.map) o.material.map.colorSpace = THREE.SRGBColorSpace;
         });
+        modelLoaded.set(key, g.scene);  // for freeing it again (28-free-models.js)
         resolve(g.scene);
       }, undefined, () => { modelCache.delete(key); resolve(null); });
     })));
@@ -329,6 +331,7 @@ async function openPreset(path, opts = {}) {
   showPresetInfo(path);
   loadLocks();
   showNote();
+  stairsRefresh();  // stairs between own maps (27-map-stairs.js)
   applyWireframe();
   tintLightMarkers();
   countMaps();

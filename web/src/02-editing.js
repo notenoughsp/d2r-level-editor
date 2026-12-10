@@ -393,7 +393,7 @@ async function placeModel(modelPath, at = null) {
 // object" by hand: the player can't walk through a fresh house, bruh. Plants and floor pieces stay walkable.
 const AUTO_COLL_MIN = 15;  // units: at least 1.5 tiles long (walls are thin, they count too)
 async function autoCollision(modelPath) {
-  if (!coll || /\/foliage\/|floor|carpet|rug|decal|puddle|_stamp/i.test(modelPath)) return;
+  if (!coll || /\/foliage\/|floor|carpet|rug|decal|puddle|_stamp|stairs|egress/i.test(modelPath)) return;
   await loadModel(modelPath);  // the real model replaces the placeholder box first
   await new Promise((r) => setTimeout(r, 0));
   const o = selection[0];

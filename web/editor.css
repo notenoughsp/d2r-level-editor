@@ -388,3 +388,37 @@ body.no-model-marks #model-list li .mark { display: none; }
 #side-map .side-head { display: flex; gap: 6px; align-items: center; padding: 3px 6px; font-size: 90%; }
 #side-map .side-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #side-view { flex: 1; min-height: 0; }
+#perf-box { position: fixed; right: 12px; top: 92px; width: 400px; max-height: 70vh; overflow: auto; z-index: 31; background: #15130f; border: 1px solid #6b5a20; border-radius: 6px; box-shadow: 0 6px 24px #000a; font-size: 90%; }
+#perf-box.hidden { display: none; }
+#perf-box .side-head { display: flex; gap: 6px; align-items: center; padding: 3px 6px; }
+#perf-box .side-head span { flex: 1; color: #c7a35a; }
+#perf-body { padding: 4px 8px 8px; }
+#perf-body table { width: 100%; border-collapse: collapse; }
+#perf-body td, #perf-body th { padding: 1px 4px; text-align: left; vertical-align: top; }
+.perf-sum td:first-child { color: #a99c80; white-space: nowrap; }
+.perf-models th { color: #a99c80; font-weight: normal; border-bottom: 1px solid #3a3222; }
+.perf-models td:first-child { cursor: pointer; text-decoration: underline dotted; }
+.perf-models td:nth-child(n+2) { text-align: right; }
+.perf-head { margin: 8px 0 2px; color: #c7a35a; }
+.perf-warn { color: #e0604a; font-weight: bold; }
+.stairs-row { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 4px 0; }
+.stairs-row .stairs-name { flex: 1 1 calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7ff5e5; }
+.stairs-row input { width: 42px; }
+.stairs-row button { padding: 1px 5px; }
+.stairs-row button.active { outline: 1px solid #7ff5e5; }
+#stairs-to { flex: 1 1 100%; min-width: 0; }
+#ov-svg { display: block; width: 100%; max-height: 62vh; aspect-ratio: 900 / 520; background: #0f0d0a; border: 1px solid #3a3222; border-radius: 4px; user-select: none; touch-action: none; }
+.ov-map rect { fill: #2a2418; stroke: #6b5a20; stroke-width: 1.5; cursor: grab; }
+.ov-map.ov-open rect { stroke: #c7a35a; stroke-width: 2.5; }
+.ov-map text { text-anchor: middle; pointer-events: none; }
+.ov-name { fill: #e8dcc0; font-size: 14px; }
+.ov-sub { fill: #a99c80; font-size: 11px; }
+.ov-link line { stroke: #3fc7b5; stroke-width: 2.5; }
+.ov-link line.ov-hit { stroke: transparent; stroke-width: 14; cursor: pointer; }
+.ov-link circle { fill: #7ff5e5; }
+.ov-link text { fill: #7ff5e5; font-size: 11px; text-anchor: middle; }
+.ov-link.ov-bad line { stroke: #e0604a; stroke-dasharray: 6 4; }
+.ov-link.ov-bad text { fill: #e0604a; }
+.ov-empty { fill: #a99c80; font-size: 16px; text-anchor: middle; }
+#ov-rubber { stroke: #c7a35a; stroke-width: 2; stroke-dasharray: 4 4; }
+#ov-rubber.hidden { display: none; }
