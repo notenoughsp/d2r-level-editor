@@ -422,3 +422,9 @@ body.no-model-marks #model-list li .mark { display: none; }
 .ov-empty { fill: #a99c80; font-size: 16px; text-anchor: middle; }
 #ov-rubber { stroke: #c7a35a; stroke-width: 2; stroke-dasharray: 4 4; }
 #ov-rubber.hidden { display: none; }
+#btn-feedback { width: auto; padding: 0 8px; }
+#feedback-dialog .fb-lead { margin: 0 0 8px; }
+#fb-text { width: 100%; box-sizing: border-box; resize: vertical; }
+#feedback-dialog .fb-check { display: block; margin: 4px 0 10px; }
+#feedback-dialog .fb-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#feedback-dialog .fb-ways a { color: #c7a35a; word-break: break-all; }
