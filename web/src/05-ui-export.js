@@ -459,13 +459,21 @@ async function downloadUpdate(info) {
   };
   poll();
 }
+// every update comes from GitHub: say that only the Nexus Mods copy was virus-scanned there
+function warnBeforeUpdate(info) {
+  updateMessage("Before you update: the copy of the editor you got from Nexus Mods was scanned for viruses by Nexus Mods. "
+    + "This update comes straight from GitHub and has NOT been scanned by Nexus Mods. New versions will not be uploaded "
+    + "to Nexus Mods, because every upload there has to be checked again. Updates are only available from GitHub. "
+    + "Only download this update if you trust this source.",
+  [["Download from GitHub", () => downloadUpdate(info)], ["Not now", () => updateMessage("")]]);
+}
 async function checkForUpdate() {
   let info;
   try {
     info = await (await fetch(api("update"))).json();
   } catch { return; }
   if (!info.packaged || !info.newer || localStorage.getItem("skipUpdate") === info.latest) return;
-  const buttons = [["Update now", () => downloadUpdate(info)]];
+  const buttons = [["Update now", () => warnBeforeUpdate(info)]];
   if (info.page) buttons.push(["What's new", () => window.open(info.page, "_blank")]);
   buttons.push(["Later", () => { localStorage.setItem("skipUpdate", info.latest); updateMessage(""); }]);
   updateMessage(`Version ${info.latest} is available (you have ${info.current}).`, buttons);
