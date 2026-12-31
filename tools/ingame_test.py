@@ -135,7 +135,11 @@ def evaluate():
     dumps = sorted(PLUGIN_DIR.glob("run_*.txt"))
     out.append(f"runs completed: {len(dumps)} of {RUNS}")
     if not dumps:
-        out.append("FAIL no run data (see harness.log)")
+        if (PLUGIN_DIR / "harness.log").exists():
+            out.append("FAIL no run data (see harness.log)")
+        else:  # the test plugin writes its log as soon as it is loaded
+            out.append("FAIL D2RLoader did not load this mod's plugins. When the game starts, D2RLoader asks about them: "
+                       "choose \"Always allow this mod\" and test again")
         return out
     loaded = [load_dump(p) for p in dumps]
     seeds = [h["seed"][0] for h, _ in loaded]
@@ -398,7 +402,9 @@ def movement_phase():
         if kind[0] == "blocked":
             tile_x0, tile_y0 = wx + kind[1] * 5, wy + kind[2] * 5
             inside = tile_x0 <= ex < tile_x0 + 5 and tile_y0 <= ey < tile_y0 + 5
-            ok = not inside and not (fl & 1) and moved > 0
+            # a player who already stands next to the tile has nowhere to go: staying there is right
+            beside = tile_x0 - 3 <= sx < tile_x0 + 8 and tile_y0 - 3 <= sy < tile_y0 + 8
+            ok = not inside and not (fl & 1) and (moved > 0 or beside)
             out.append(f"{'PASS' if ok else 'FAIL'} run into blocked tile {kind[1:]}: from ({sx},{sy}) to target ({tx},{ty}), "
                        f"stopped at ({ex},{ey}), {'inside the tile!' if inside else 'outside the tile'}, moved {moved}")
         else:

@@ -106,7 +106,8 @@ async function startTest(kind = "") {
     let s;
     try { s = await (await fetch(api("test"))).json(); } catch { setTimeout(poll, 4000); return; }  // server busy: ask again
     if (s.running) {
-      banner.textContent = `In-game test running (second monitor, muted) … ${Math.round(s.elapsed)} s`;
+      banner.textContent = `In-game test running (second monitor, muted) … ${Math.round(s.elapsed)} s. `
+        + "If D2RLoader asks about the mod's plugins, choose \"Always allow this mod\".";
       setTimeout(poll, 2000);
     } else {
       banner.classList.add("hidden");

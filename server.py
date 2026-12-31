@@ -1724,6 +1724,10 @@ def level_rows():
 
 
 play_state = {"running": False, "message": ""}
+# D2RLoader 1.4 asks at the start whether it may load a mod's plugins, and asks again when they change
+# (the test plugin comes and goes). Without a yes the game runs, but the test plugin does nothing.
+PLUGINS_REFUSED = ("D2RLoader did not load this mod's plugins. When the game starts, D2RLoader asks about them: "
+                   "choose \"Always allow this mod\" (or allow them each time).")
 
 
 def harness_run(name, ini, moves, on_exit=None):
@@ -1743,7 +1747,7 @@ def harness_run(name, ini, moves, on_exit=None):
         log = (pdir / "harness.log").read_text(errors="replace") if (pdir / "harness.log").exists() else ""
         for f in ("d2r-test-harness.dll", "test-harness.ini", "moves.txt", "done.txt", "arrived.txt"):
             (pdir / f).unlink(missing_ok=True)
-        play_state["running"] = False
+        play_state.update(running=False, error="" if log else PLUGINS_REFUSED)
         if on_exit:
             try:
                 on_exit(log)
@@ -1771,7 +1775,7 @@ def play_here(path, x, z, zoom=None):
     name = info_mod["name"]
     export_mod(name, info_mod)
     tx, ty = int(x // 2), int(z // 2)  # subtiles in the map; the harness adds the level origin of this game
-    play_state.update(running=True, message=f"{row['name']} at {tx},{ty}")
+    play_state.update(running=True, error="", message=f"{row['name']} at {tx},{ty}")
     try:
         harness_run(name, f"runs=1\nplay=1\nvary_game_seed=0\nstart_level={lv}\nradius=8\nsettle_ticks=60\n", f"T {tx} {ty}\n")
     except Exception:
@@ -1796,7 +1800,7 @@ def act_test():
 
     def done(log):
         got = [int(m) for m in re.findall(r"after warp: player \(-?\d+,-?\d+\) in level (-?\d+)", log)]
-        lines = []
+        lines = [] if log else ["FAIL " + PLUGINS_REFUSED]
         dead = re.search(r"skipped: the player is dead in level (-?\d+)", log)
         if dead:
             lines.append(f"FAIL the character died in level {dead.group(1)}; the areas after it were not visited")
@@ -2111,6 +2115,7 @@ def make_upload_zip(name, mod, info):
         "", info.get("description", ""), "",
         "INSTALL", f"1. Copy the folder mods\\{name} into your Diablo II: Resurrected folder.",
         f"2. Start the game with D2RLoader (https://d2rloader.net): D2RLoader.exe -mod {name}",
+        "3. If D2RLoader asks whether to load this mod's plugins, allow them: parts of the mod need them.",
         "", "Made with the D2R Level Editor: https://github.com/notenoughsp/d2r-level-editor",
         info.get("website", "")] if x is not None)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

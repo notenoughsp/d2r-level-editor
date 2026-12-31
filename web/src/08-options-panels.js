@@ -710,7 +710,15 @@ async function playHere() {
   setStatus("Exporting and starting the game …");
   const r = await postJSON("play", {}, { path: presetPath, x: at.x, z: at.z, ...(zoom.trim() ? { zoom: zoom.trim() } : {}) });
   if (!r.ok) return setStatus(`Not started: ${r.data.error}`);
-  setStatus(`The game starts with mod ${r.data.mod} and goes to ${r.data.levelName}; after that it is yours.`);
+  setStatus(`The game starts with mod ${r.data.mod} and goes to ${r.data.levelName}; after that it is yours. `
+    + "If D2RLoader asks about the mod's plugins, choose \"Always allow this mod\".");
+  const poll = async () => {  // when the game has closed: say so if the plugin that goes to the place never ran
+    let s;
+    try { s = await (await fetch(api("play"))).json(); } catch { return setTimeout(poll, 5000); }  // busy: ask again
+    if (s.running) return setTimeout(poll, 5000);
+    if (s.error) setStatus(s.error);
+  };
+  setTimeout(poll, 5000);
 }
 $("#btn-play").addEventListener("click", playHere);
 

@@ -76,6 +76,9 @@ def main():
     check("the game ran through all maps", alive and not crash,
           "graphics driver reset (Present failed)" if driver else f"crash report {crash[-1].name}" if crash else
           "" if alive else f"the game ended early after {seen} of {len(MAPS)} maps")
+    if not hl.exists():  # the test plugin writes its log as soon as it is loaded
+        check("test plugin loaded", False, "D2RLoader did not load this mod's plugins; when the game starts it asks about them: "
+              "choose \"Always allow this mod\" and test again")
     check("every map reached", seen >= len(MAPS), f"{seen} of {len(MAPS)}")
     with LOG.open("rb") as f:
         f.seek(log_start if LOG.stat().st_size >= log_start else 0)

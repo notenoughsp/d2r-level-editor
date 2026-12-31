@@ -12,7 +12,9 @@ This repository and the download contain no game data.
    `D2R-Level-Editor-<version>.zip`, unpack it and start `D2REditor.exe` in the folder.
 2. If the game is not found, the editor asks for the game folder once.
 3. To play an exported mod you need [D2RLoader](https://d2rloader.net):
-   `D2RLoader.exe -mod <ModName>`.
+   `D2RLoader.exe -mod <ModName>`. D2RLoader asks once whether it may load the mod's plugins
+   (fixed map, new NPCs, own maps, camera zoom): choose "Always allow this mod". Tested with
+   D2RLoader 1.4.2-beta.
 
 You need Windows, Diablo II: Resurrected, and Edge or Chrome (the editor opens in an app window).
 The editor is in English.
@@ -115,7 +117,7 @@ Windows, Visual Studio 2022 Build Tools (x64), Python 3.14 with numpy and Pillow
 | three.js | `cd web` and `npm install` |
 | CascLib | clone [CascLib](https://github.com/ladislav-zezula/CascLib) to `third_party/CascLib`, run `tools\build_casclib.cmd` |
 | BitKnit decoder | clone [pybg3](https://github.com/eiz/pybg3) to `third_party/pybg3`, run `native\build.cmd` |
-| Plugins | D2RLoader plugin SDK headers in `third_party/PluginSDK/include` (or `D2RL_SDK`), run `plugin\build.cmd`, `plugin\build_harness.cmd` and `plugin\build_npc.cmd` |
+| Plugins | D2RLoader plugin SDK headers in `third_party/PluginSDK/include` (or `D2RL_SDK`), run `plugin\build.cmd`, `plugin\build_harness.cmd`, `plugin\build_npc.cmd` and `plugin\build_camera.cmd` |
 | Launcher | `launcher\build.cmd` |
 | Package | `python -I tools/build_app.py` (own copy) or `--release` (zip) |
 

@@ -57,7 +57,7 @@ def height_field(nx, nz, hills, seed):
     return h * fade * hills * 14.0  # up to about 20 units at hills = 1
 
 
-def terrain_mesh(width_tiles, height_tiles, hills=0.0, seed=1, keep=None):
+def terrain_mesh(width_tiles, height_tiles, hills=0.0, seed=1, keep=None, carve=None):
     """Positions, uvs, normals and triangles of a ground of width x height tiles (10 units each).
     keep(x, y) -> bool: only those tiles get ground (one quad per tile), the rest stays black void,
     like the space between a dungeon's rooms."""
@@ -67,6 +67,8 @@ def terrain_mesh(width_tiles, height_tiles, hills=0.0, seed=1, keep=None):
     hy = height_field(nx, nz, hills, seed)
     xs, zs = np.linspace(0, w, nx + 1), np.linspace(0, d, nz + 1)
     X, Z = np.meshgrid(xs, zs)
+    if carve is not None:  # carve(X, Z) -> depth per point (a river's channel)
+        hy = hy - carve(X, Z)
     pos = np.stack([X, hy, Z], axis=-1).reshape(-1, 3).astype(np.float32)
     uv = np.stack([X / w, Z / d], axis=-1).reshape(-1, 2).astype(np.float32)
     # normals from the height differences
@@ -84,9 +86,9 @@ def terrain_mesh(width_tiles, height_tiles, hills=0.0, seed=1, keep=None):
     return pos, uv, nrm, np.array(tris, dtype=np.uint32)
 
 
-def terrain_model(read_asset, width_tiles, height_tiles, hills=0.0, seed=1, keep=None):
+def terrain_model(read_asset, width_tiles, height_tiles, hills=0.0, seed=1, keep=None, carve=None):
     """The ground as a game model file and its bounds."""
-    pos, uv, nrm, tris = terrain_mesh(width_tiles, height_tiles, hills, seed, keep)
+    pos, uv, nrm, tris = terrain_mesh(width_tiles, height_tiles, hills, seed, keep, carve)
     gf, bounds = meshimport.build(read_asset(f"{TERRAIN_TEMPLATE}_lod0.model"), pos, uv, nrm, tris)
     return gf.to_bytes(), bounds
 
@@ -317,7 +319,7 @@ def new_preset(template_doc, name, terrain_model_path, physics_path, biome=None)
 def build(read_asset, write, read_current, map_path, width, height, hills=0.0, seed=1,
           template_preset="data/hd/env/preset/act1/outdoors/bivouac.json",
           template_ds1="data/global/tiles/act1/outdoors/bivouac.ds1", biome=None, model_list=True, objects=None,
-          level=None, keep=None):
+          level=None, keep=None, carve=None):
     """Write a new map into the project (write(path, bytes)); returns the files written.
     model_list=False leaves out the model list entry (to show that the ground then stays black)."""
     if not (MIN_TILES <= width <= MAX_TILES and MIN_TILES <= height <= MAX_TILES):
@@ -330,7 +332,7 @@ def build(read_asset, write, read_current, map_path, width, height, hills=0.0, s
     # width x height is the level's size (levels.txt SizeX/SizeY); its DS1 and ground are one tile
     # larger each way, as in every game map (the game asserts "ptFile->nSizeX == nSizeTileX" otherwise)
     dw, dh = width + 1, height + 1
-    model, bounds = terrain_model(read_asset, dw, dh, hills, seed, keep)
+    model, bounds = terrain_model(read_asset, dw, dh, hills, seed, keep, carve)
     write(f"{base}/terrain_lod0.model", model)
     write(physics_path, read_asset(f"{TERRAIN_TEMPLATE}.physics"))
     doc = new_preset(json.loads(read_asset(template_preset)), name, terrain_path, physics_path, biome)

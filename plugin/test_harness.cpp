@@ -88,12 +88,17 @@ DoActionFn DoAction = nullptr;
 GetPlayerFn GetClientPlayer = nullptr;
 std::uint32_t* LocalPlayerIndex = nullptr;
 // moves.txt commands: "x y" run to a world subtile, "r dx dy" run relative to the player,
+// "c class" click the nearest object of that objects.txt class (the player walks there and uses it),
+// "s" click the nearest stairs (warp tile) and go through them,
 // "dump" log collision + units at the current spot (explore_<k>.txt), "plan" dump, then create
 // moves.wait and continue with the new moves.txt once the script removes it. If moves.wait exists next to
 // the DLL, the driver waits until it is gone and reads moves.txt again (the test script can plan a
 // route from run_0.txt first).
 struct Move { char kind; int x, y; };
 std::vector<Move> Moves;
+constexpr int StairsClass = 1 << 20;   // "s" as a ClickClass: the nearest warp tile (unit type 5)
+std::atomic<int> ClickClass{-1};       // "c": object class to look for, done on the server thread
+std::atomic<long long> ClickUnit{-1};  // type << 32 | unit id of what was found, clicked on the game thread
 std::atomic<int> DumpRequest{-1};   // explore dump index, done on the game thread
 // "t x y": teleport there in hops, like the sorceress skill. SUNIT_Teleport(game, unit, room or null,
 // x, y, exact, flag) at RVA 0x491CA0 is what the Teleport skill (0x554C40) calls on the server; it
@@ -188,6 +193,36 @@ NeighboursFn RoomNeighbours = nullptr;
 UnitFn RoomFirstUnit = nullptr, NextUnit = nullptr;
 TypeFn UnitType = nullptr;
 ClassFn UnitClass = nullptr;
+
+// Type << 32 | unit id (unit+0x08) of the nearest object (type 2) of a class, or of the nearest stairs
+// (type 5, cls = StairsClass), around the player; -1 when there is none.
+long long NearestToClick(void* player, int cls) {
+    const int type = cls == StairsClass ? 5 : 2;
+    void* room = GetRoom(player);
+    if (!room) return -1;
+    const std::uint64_t p = GetCoords(player);
+    const int px = static_cast<int>(p & 0xFFFF), py = static_cast<int>((p >> 16) & 0xFFFF);
+    long long best = -1;
+    int bestDist = INT32_MAX;
+    void** rooms = nullptr;
+    std::uint32_t count = 0;
+    RoomNeighbours(room, &rooms, &count);
+    for (std::uint32_t r = 0; r < count && rooms; ++r) {
+        for (void* u = RoomFirstUnit(rooms[r]); u; u = NextUnit(u)) {
+            if (UnitType(u) != type || (type == 2 && UnitClass(u, __FILE__, __LINE__) != cls)) continue;
+            const std::uint64_t c = GetCoords(u);
+            const int d = std::max(std::abs(static_cast<int>(c & 0xFFFF) - px), std::abs(static_cast<int>((c >> 16) & 0xFFFF) - py));
+            if (d < bestDist) {
+                bestDist = d;
+                best = (static_cast<long long>(type) << 32) | *reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(u) + 0x08);
+            }
+        }
+    }
+    const char* what = type == 5 ? "stairs" : "object";
+    if (best >= 0) Log("%s %d found, %d subtiles away", what, cls, bestDist);
+    else Log("%s %d not found near the player", what, cls);
+    return best;
+}
 
 void DumpUnits(void* room, const char* path) {
     FILE* f = std::fopen(path, "w");
@@ -322,6 +357,15 @@ void __fastcall ProcessGameDetour(void* game) {
             }
         }
     }
+    if (game && ClickClass.load() >= 0) {
+        const int cls = ClickClass.exchange(-1);
+        for (std::uint32_t guid = 0; guid < 16; ++guid) {
+            if (void* player = GetServerUnit(game, 0, guid)) {
+                ClickUnit = NearestToClick(player, cls);
+                break;
+            }
+        }
+    }
     if (game && DumpRequest.load() >= 0) {
         for (std::uint32_t guid = 0; guid < 16; ++guid) {
             if (void* player = GetServerUnit(game, 0, guid)) {
@@ -408,6 +452,9 @@ void __cdecl DrawDetour() {
             DoAction(3, me, static_cast<int>(t >> 32), static_cast<int>(t & 0xFFFFFFFF));
         }
     }
+    if (const long long id = ClickUnit.exchange(-1); id >= 0 && DoAction && GetClientPlayer && LocalPlayerIndex) {
+        if (void* me = GetClientPlayer(*LocalPlayerIndex)) DoAction(0x13, me, static_cast<int>(id >> 32), static_cast<int>(id & 0xFFFFFFFF));  // interact (type, id)
+    }
     if (ExitRequested.exchange(false) && RequestShutdown) {
         Log("run %d: leaving game", Run.load());
         RequestShutdown();
@@ -489,6 +536,8 @@ void ReadMoves() {
         else if (std::sscanf(line, " t %d %d", &a, &b) == 2) Moves.push_back({'t', a, b});
         else if (std::sscanf(line, " T %d %d", &a, &b) == 2) Moves.push_back({'T', a, b});
         else if (std::sscanf(line, " w %d", &a) == 1) Moves.push_back({'w', a, 0});
+        else if (std::sscanf(line, " c %d", &a) == 1) Moves.push_back({'c', a, 0});
+        else if (line[0] == 's') Moves.push_back({'c', StairsClass, 0});
         else if (std::sscanf(line, " L %d %d", &a, &b) == 2) Moves.push_back({'L', a, b});
         else if (std::strncmp(line, "dump", 4) == 0) Moves.push_back({'d', 0, 0});
         else if (std::strncmp(line, "plan", 4) == 0) Moves.push_back({'p', 0, 0});
@@ -551,6 +600,12 @@ DWORD WINAPI Driver(LPVOID) {
                         WarpRequest = (static_cast<long long>(m.x) << 32) | static_cast<unsigned>(m.y);
                         Sleep(4000);
                         Log("after warp: player (%d,%d) in level %d", ServerX.load(), ServerY.load(), ServerLevel.load());
+                        continue;
+                    }
+                    if (m.kind == 'c') {
+                        ClickClass = m.x;
+                        Sleep(3000);
+                        Log("after the click: player (%d,%d) in level %d", ServerX.load(), ServerY.load(), ServerLevel.load());
                         continue;
                     }
                     if (m.kind == 'w') {  // "w ms": wait

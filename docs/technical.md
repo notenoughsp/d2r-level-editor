@@ -190,7 +190,11 @@ screenshots: the plugin (with `test_cursor=1`) logs NPC positions, the UI panels
 every speech it replaces; the script clicks the NPCs through the plugin's fake mouse, runs the
 menu entries through `d2r-npc-action.txt` and checks the log (menu, trade window, own speech).
 
-## Game functions (D2RLoader 1.3.1-beta)
+## Game functions (D2RLoader 1.3.1-beta to 1.4.2-beta)
+
+The addresses are the same in both versions. 1.4.2 keeps the table of the object operate functions
+(objects.txt OperateFn) in its own memory; the d2r-maps plugin reads the table's address from the
+code at 0x592C73 that uses it.
 
 | RVA | Function |
 |---|---|
